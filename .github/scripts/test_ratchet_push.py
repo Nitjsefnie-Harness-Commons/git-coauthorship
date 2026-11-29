@@ -25,7 +25,7 @@ LIST = "List the triggering run's ratchet artifacts"
 PUSH = "Push the staged records to main"
 RECORD = ".github/ci-thresholds.json"
 PERF = ".github/perf-budgets.json"
-MESSAGE = "chore(ratchet): raise the coverage floor (automated)"
+MESSAGE = "chore(ratchet): raise the coverage floor"
 STUB = """
 import os, sys
 with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as log:
@@ -155,9 +155,9 @@ class RatchetPush(unittest.TestCase):
 
     def test_a_lowered_budget_lands_alone_or_beside_the_raised_floor(self) -> None:
         self.stage(budget(450), self.base, leg="perf")
-        for legs, files, message in (("perf", [PERF], "chore(ratchet): lower the performance budget (automated)"),
+        for legs, files, message in (("perf", [PERF], "chore(ratchet): lower the performance budget"),
                                      ("coverage perf", [RECORD, PERF], "chore(ratchet): raise the coverage floor and "
-                                                                      "lower the performance budget (automated)")):
+                                                                      "lower the performance budget")):
             with self.subTest(legs=legs):
                 self.git("--git-dir", str(self.remote), "update-ref", "refs/heads/main", self.base)
                 done = self.run_step(PUSH, GIT_COAUTHORSHIP_LEGS=legs)
@@ -278,6 +278,7 @@ class Conditions(unittest.TestCase):
     def test_the_push_job_follows_only_a_green_push_run_on_main(self) -> None:
         self.assertEqual(conjuncts(release.jobs("ratchet-push.yml")["push"]["if"]), {
             "github.event.workflow_run.event == 'push'", "github.event.workflow_run.head_branch == 'main'",
+            "github.event.workflow_run.head_repository.full_name == github.repository",
             "github.event.workflow_run.conclusion == 'success'"})
 
     def test_each_record_is_staged_and_uploaded_only_by_a_push_to_main(self) -> None:
