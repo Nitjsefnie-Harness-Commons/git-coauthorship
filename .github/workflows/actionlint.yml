@@ -52,13 +52,13 @@ jobs:
 
     env:
       # Nitjsefnie-OSC/actionlint, not stock rhysd/actionlint: upstream 1.7.12
-      # plus rhysd/actionlint#654, which accepts the `queue: max` claim.yml
-      # sets; stock 1.7.12 rejects that key. Return to upstream once a
-      # release carries it.
-      ACTIONLINT_VERSION: 1.7.12-queue.1
-      # sha256 of actionlint_1.7.12-queue.1_linux_amd64.tar.gz, from the
+      # plus rhysd/actionlint#654, #732 and #707; stock rejects the
+      # `queue: max` key claim.yml sets. Return to upstream once a release
+      # carries them.
+      ACTIONLINT_VERSION: 1.7.12-queue.3
+      # sha256 of actionlint_1.7.12-queue.3_linux_amd64.tar.gz, from the
       # release's own checksums file. Bump both together.
-      ACTIONLINT_SHA256: dcc2c42a7caaa197dfe63584a3851f62ef260f80b2cf221baaf05479661e1521
+      ACTIONLINT_SHA256: 56693f8e7182360d8ecb67cbfc39cc674cde5d1b510507fff562b158bb4fc7bc
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,9 +94,13 @@ jobs:
         run: python3 .github/scripts/gate_base_freshness.py
 
       - name: Refuse a commit whose scope names a workflow outside the ci type
-        # Only outgoing commits: a pull request or dispatch judges
-        # origin/main..HEAD; a push to main judges the commits it adds,
-        # before..HEAD, and refuses when there is no previous tip.
+        # The action judges origin/main..HEAD, empty on a push to main.
+        uses: Nitjsefnie-Actions/commit-scopes@645ca8f43b00199cebeed7a5d305b4224e902a60 # v1.0.0
+
+      - name: Refuse a pushed commit whose scope names a workflow outside the ci type
+        # The one rule the action lacks: a push to main judges the commits
+        # it adds, before..HEAD, and refuses when there is no previous tip.
+        if: github.event_name == 'push'
         env:
           GIT_COAUTHORSHIP_PUSH_BEFORE: ${{ github.event.before }}
         run: python3 .github/scripts/commit_scopes.py
@@ -149,4 +153,4 @@ jobs:
         # walk is not a leak: gitleaks reports 0 commits and exits 0.
         # Bounded to HEAD: fetch-depth 0 fetched every branch, and another
         # branch's leak is not this head's; secrets.yml scans them daily.
-        run: ./gitleaks detect --verbose --redact --log-opts='--full-history --diff-filter=tuxdb HEAD'
+        run: ./gitleaks detect --verbose --redact --ignore-gitleaks-allow --log-opts='--full-history --diff-filter=tuxdb HEAD'
