@@ -6,8 +6,9 @@ name: tests
 # code. Being verified only on whichever box last ran them by hand is the
 # reason these moved into a public wheel.
 #
-# No install step: the tools are stdlib-only on purpose, so the suites can
-# exercise the checkout directly on every supported platform.
+# The tools are stdlib-only on purpose, so the suites exercise the checkout
+# directly. The one install is git-filter-repo; GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1 makes a
+# leg without it fail rather than skip the rewrite tests.
 
 on:
   push:
@@ -52,9 +53,13 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
+      - name: Install git-filter-repo
+        run: python -m pip install --require-hashes -r requirements-filter-repo.txt
+
       - name: Run every git-coauthorship suite
         env:
           PYTHONDONTWRITEBYTECODE: "1"
+          GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO: "1"
         run: python run_tests.py
 
   wheel:
@@ -113,11 +118,12 @@ jobs:
           cache: pip
           cache-dependency-path: |
             requirements-test.txt
+            requirements-filter-repo.txt
             requirements-diff-cover.txt
 
       - name: Install the coverage toolchain
-        # git-filter-repo is what the end-to-end rewrite tests skip without,
-        # so a missing one fails here rather than as a quietly lower number.
+        # git-filter-repo (included) is what the end-to-end rewrite tests skip
+        # without, so a missing one fails here, not as a lower number.
         run: |
           python -m pip install --require-hashes -r requirements-test.txt
           git filter-repo --version
@@ -126,6 +132,7 @@ jobs:
         id: measure
         env:
           PYTHONDONTWRITEBYTECODE: "1"
+          GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO: "1"
         # Each suite in its OWN subprocess, then combined, as run_tests.py
         # runs them: another execution shape would report coverage for a
         # program nobody runs. .coveragerc measures the tools the suites

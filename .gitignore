@@ -35,6 +35,7 @@
 !/requirements-build.txt
 !/requirements-dev.txt
 !/requirements-diff-cover.txt
+!/requirements-filter-repo.txt
 !/requirements-test.txt
 !/requirements-zizmor.txt
 !/run_tests.py

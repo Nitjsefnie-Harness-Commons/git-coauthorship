@@ -9,9 +9,9 @@
 # purpose. `coverage` is here for the gate in tests.yml, which also calls
 # `--format=markdown` and `--fail-under` directly so the gate is a step
 # of its own and the summary still renders when it is red.
-# `git-filter-repo` is here so the coverage job runs the end-to-end rewrite
-# tests that skip without it; it is a test tool, never a dependency of the
-# package, and the suites job, which installs nothing, still skips them.
+# git-filter-repo comes in through requirements-filter-repo.txt, which the
+# `suites` legs install on their own: the end-to-end rewrite tests skip
+# without it, and tests.yml makes a missing one a failure.
 #
 # Coverage runs each suite as its own subprocess with --parallel-mode and
 # then combines, because run_tests.py also runs each suite as its own
@@ -27,8 +27,10 @@
 # (.github/perf/Dockerfile) installs and the stdlib-only
 # .github/scripts/perf_budget.py, installing no Python package.
 #
-# Resolved for every platform on Python 3.13; regenerate with:
-#   grep -oE '^(coverage|git-filter-repo)==[^ ]+' requirements-test.txt | uv pip compile - --universal --generate-hashes --no-annotate --no-header --no-emit-package pip --python-version 3.13
+# Resolved for every platform on Python 3.13; regenerate with the command
+# below, then keep the `-r` line above the pin:
+#   grep -oE '^coverage==[^ ]+' requirements-test.txt | uv pip compile - --universal --generate-hashes --no-annotate --no-header --no-emit-package pip --python-version 3.13
+-r requirements-filter-repo.txt
 coverage==7.17.5 \
     --hash=sha256:014e08347c3a1f09f57a0ad74924b3a10aa9d0d2760058931eb2702a8fc560d6 \
     --hash=sha256:01d78da09cda8740bb17977fc219f3abd8f7960ea55318bdb74e5779b01c15e2 \
@@ -149,6 +151,3 @@ coverage==7.17.5 \
     --hash=sha256:f5fb98e77259c8ae4c30dfbc954011544237badbf8392453cb7ad7a511db4272 \
     --hash=sha256:f614dec8b19edd02b8cd909b6f06ff98fab95236393be168e662b73dc86f092f \
     --hash=sha256:f6a8e268767e8bd3fbe5cc91f727fd347ca96b5e4b46016f112786b9048aa91d
-git-filter-repo==2.47.0 \
-    --hash=sha256:2cd04929b9024e83e65db571cbe36aec65ead0cb5f9ec5abe42158654af5ad83 \
-    --hash=sha256:411b27e68a080c07a69c233cb526dbc2d848b09a72f10477f4444dd0822cf290
