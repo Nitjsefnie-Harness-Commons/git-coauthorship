@@ -1,7 +1,7 @@
 """Suite for reauthor.py. `--reauthor` and `--recommitter` are separate
 passes: a web-merged PR is authored by a person and committed by `GitHub
 <noreply@github.com>`, so each matches and writes only its own field. Without
-git-filter-repo the end-to-end tests skip.
+git-filter-repo the end-to-end tests skip, or fail when GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1.
 """
 import contextlib
 import os
@@ -22,6 +22,7 @@ OLD, NEW, HUMAN = ("Peter Z", "p@example.com"), ("Nitjsefnie", "z@example.com"),
 def _require_filter_repo():
     _util.require_git()
     if not shutil.which("git-filter-repo"):
+        assert os.environ.get("GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO") != "1", "git-filter-repo is required here and not on PATH"
         _util.skip("git-filter-repo is not available on PATH")
 
 
@@ -64,21 +65,28 @@ def _sign(d):
     """Replace HEAD with the same commit carrying a gpgsig header."""
     raw = subprocess.check_output(["git", "-C", d, "cat-file", "commit", "HEAD"], timeout=60)
     header, _, body = raw.partition(b"\n\n")
-    signed = (header + b"\ngpgsig -----BEGIN PGP SIGNATURE-----\n fake-signature\n"
-              b" -----END PGP SIGNATURE-----\n\n" + body)
-    commit = subprocess.check_output(["git", "-C", d, "hash-object", "-t", "commit", "-w", "--stdin"],
-                                     input=signed, timeout=60).decode().strip()
+    signed = header + b"\ngpgsig -----BEGIN PGP SIGNATURE-----\n fake-signature\n -----END PGP SIGNATURE-----\n\n" + body
+    commit = subprocess.check_output(["git", "-C", d, "hash-object", "-t", "commit", "-w", "--stdin"], input=signed, timeout=60).decode().strip()
     _out(d, "update-ref", "refs/heads/main", commit)
     return commit
 
 
 def _reauthor(d, *args, env=None, code=0):
-    r = subprocess.run(
-        [sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args],
-        cwd=d, env=env, capture_output=True, text=True, check=False,
-        timeout=300)
+    r = subprocess.run([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args],
+                       cwd=d, env=env, capture_output=True, text=True, check=False, timeout=300)
     assert r.returncode == code, f"reauthor.py exited {r.returncode}: {r.stdout}\n{r.stderr}"
     return r
+
+
+def test_a_missing_filter_repo_fails_only_when_ci_requires_it(_tmp):
+    for value, want in (("", _util.Skipped), ("0", _util.Skipped), ("1", AssertionError)):
+        with mock.patch.dict(os.environ, {"GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO": value}), mock.patch.object(shutil, "which", side_effect=["git", None]):
+            try:
+                _require_filter_repo()
+            except (_util.Skipped, AssertionError) as e:
+                assert isinstance(e, want), (value, e)
+                continue
+            raise AssertionError(value)
 
 
 def test_rewrite_identity_rejects_an_unknown_field(_tmp):
@@ -237,8 +245,7 @@ def test_older_inherit_pattern_is_configurable(_tmp):
 
 
 def test_parse_when_accepts_epoch_and_iso8601_forms(_tmp):
-    assert [_RA.parse_when(s) for s in ("1704067200.9", "2024-01-01T00:00:00Z", "2024-01-01T00:00:00")] == [
-        1704067200] * 3
+    assert [_RA.parse_when(s) for s in ("1704067200.9", "2024-01-01T00:00:00Z", "2024-01-01T00:00:00")] == [1704067200] * 3
 
 
 TRAILER = "Co-Authored-By: Opus 5 <noreply@anthropic.com>"
@@ -350,8 +357,7 @@ def test_runs_that_rewrite_nothing(tmp):
     signature); outside a repository rename_scope reports nothing."""
     d, remote = _fixture(tmp), os.path.join(tmp, "remote.git")
     head, rename, none = _tip(d, "HEAD"), _MODES["--rename"][0], "[rename] Nothing to rename — not running filter-repo."
-    for args in (["init", "--bare", "-q", remote], ["remote", "add", "origin", remote],
-                 ["push", "-q", "origin", "main:feature"], ["update-ref", "-d", "refs/remotes/origin/feature"]):
+    for args in (["init", "--bare", "-q", remote], ["remote", "add", "origin", remote], ["push", "-q", "origin", "main:feature"], ["update-ref", "-d", "refs/remotes/origin/feature"]):
         _util.git(d, *args)  # the remote holds a `feature` this clone never fetched
     for args, code, line in (
             (["--all-refs", "--recent", "1", *NEW], 1, "ERROR: --all-refs widens --older, --all, --rename, "
