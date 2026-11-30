@@ -105,7 +105,7 @@ def test_zero_match_identity_rewrite_preserves_signed_history(tmp):
     _util.repo(d, ["subject"], OLD, HUMAN)
     head = _sign(d)
 
-    out = _reauthor(d, "--reauthor", "Nobody", "nobody@example.invalid", *NEW, env=_util.bare_env(tmp)).stdout
+    out = _reauthor(d, "--reauthor", "Nobody", "nobody@example.invalid", *NEW, env=_util.bare_env()).stdout
 
     assert _out(d, "rev-parse", "HEAD") == head, "a zero-match rewrite changed signed history"
     assert "[filter-repo] --reauthor: 0 matching commits; history left untouched." in out.splitlines(), out
@@ -354,11 +354,9 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
 
 def test_a_missing_or_broken_filter_repo_prints_its_error_line_in_every_mode(tmp):
     d, broken = _fixture(os.path.join(tmp, "r")), _stub(os.path.join(tmp, "broken"), "exit 1\n")
-    for path in (tmp, broken):
-        _util.bare_env(path)
     head = _tip(d, "HEAD")
     for path, mode, recent in ((p, m, r) for p in (tmp, broken) for m in _MODES for r in ([], ["--recent", "1", *OLD])):
-        with mock.patch.dict(os.environ, PATH=path), contextlib.chdir(d):
+        with mock.patch.dict(os.environ, _util.bare_env(path)), contextlib.chdir(d):
             code, out, _err = _util.call_main(_RA.main, ["reauthor", *recent, *_MODES[mode][0]])
         assert code == 1 and _tip(d, "HEAD") == head and f"ERROR: git-filter-repo is required for {'--older / --all' if mode in ('--older', '--all') else mode} but is not installed." in out.splitlines(), (path, mode, recent, out)
 
@@ -452,7 +450,7 @@ def test_recent_tags_empty_commits_and_ends_loudly_when_one_stays_untagged(tmp):
             os.chmod(Path(d, ".git", "hooks", "commit-msg"), 0o700)
         Path(d, "wip.txt").write_text("wip\n")
         _out(d, "add", "wip.txt")  # staged: a reset after the stash pop would drop it
-        before, r = _state(d), _reauthor(d, "--recent", "2", *NEW, code=int(bool(hook)), env=_util.bare_env(tmp))
+        before, r = _state(d), _reauthor(d, "--recent", "2", *NEW, code=int(bool(hook)), env=_util.bare_env())
         assert ("Done." in r.stdout.splitlines()) == (not hook) and error in r.stdout and (_state(d) == before if hook else _trailers(d, "-2") == [f"{X}\n"] * 2), (hook, r.stdout)
 
 

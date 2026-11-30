@@ -86,13 +86,15 @@ def repo(d, messages, author, committer=None):
     return [commit(d, message, author, committer) for message in messages]
 
 
-def bare_env(path):
-    """The environment with PATH set to `path`, which holds only the tools a
-    reauthor run needs (never git-filter-repo) -> that environment."""
-    for tool in ("git", "cp", "rm", "grep", "mv"):
-        if not os.path.lexists(link := os.path.join(path, tool)):
-            os.symlink(shutil.which(tool), link)
-    return {**os.environ, "PATH": path}
+def bare_env(*first):
+    """The environment with PATH = the `first` directories, then those of git
+    and the shell tools a reauthor run launches: git-filter-repo is on it only
+    when `first` holds it."""
+    tools = ("git",) if os.name == "nt" else ("git", "cp", "rm", "grep", "mv")  # Git for Windows' own sh supplies the rest
+    dirs = list(dict.fromkeys(os.path.dirname(shutil.which(t) or skip(f"{t} is not on PATH")) for t in tools))
+    if shutil.which("git-filter-repo", path=os.pathsep.join(dirs)):
+        skip(f"git-filter-repo sits beside {', '.join(tools)} on this machine, so no PATH of theirs lacks it")
+    return {**os.environ, "PATH": os.pathsep.join([*first, *dirs])}
 
 
 def call_main(main, argv):
