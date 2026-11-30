@@ -20,17 +20,42 @@ def recent_range(n, stop_full, newer):
             n = len(newer)
         if n == 0:
             print("[stop-at] Nothing to rebase — HEAD is at or before stop boundary.")
+    if any(os.path.exists(p) for p in _git("rev-parse", "--git-path", "rebase-merge",
+                                           "--git-path", "rebase-apply").split("\n")):
+        _refuse("a rebase is already in progress; finish or abort it first.")
+    chain = _git("rev-list", "--first-parent", "--parents", f"--max-count={n}", "HEAD").split("\n")
+    merge = next((line[:7] for line in chain if line.count(" ") > 1), None)
+    if merge:
+        _refuse(f"--recent {n} reaches merge commit {merge}; a range holding a merge is refused.")
+    if len(chain) < n:
+        _refuse(f"--recent {n} exceeds the {len(chain)} commits of the current branch.")
     return n
 
 
+def _git(*args):
+    return subprocess.check_output(["git", *args], timeout=120).decode().strip()
+
+
+def _refuse(why):
+    print(f"ERROR: {why}")
+    sys.exit(1)
+
+
+def _restore(tip):
+    # Runs before main() pops the auto-stash, so the stash lands on this tree.
+    subprocess.run(["git", "rebase", "--abort"], capture_output=True, check=False, timeout=120)
+    subprocess.run(["git", "reset", "-q", "--hard", tip], check=True, timeout=120)
+    print(f"[rebase] The branch is back at {tip[:7]}.")
+
+
 def rebase_recent(n, trailer, trailers, sidecar):
-    commits = subprocess.check_output(
-        ["git", "log", "--reverse", "--format=%H", f"HEAD~{n}..HEAD"],
-        timeout=120,
-    ).decode().strip().split("\n")
+    tip = _git("rev-parse", "HEAD")
+    commits = _git("log", "--reverse", "--format=%H", f"--max-count={n}").split("\n")
+    root = subprocess.run(["git", "rev-parse", "-q", "--verify", f"HEAD~{n}"],
+                          capture_output=True, check=False, timeout=120).returncode != 0
 
     trailer_by_hash = trailers()
-    texts = messages(f"HEAD~{n}..HEAD")
+    texts = messages(f"--max-count={n}")
     lines = []
     for c in commits:
         subject = subprocess.check_output(
@@ -50,17 +75,18 @@ def rebase_recent(n, trailer, trailers, sidecar):
 
     # Through sh too: as_posix() keeps Windows backslashes from escaping.
     env = {**os.environ, "GIT_SEQUENCE_EDITOR": f'cp "{todo.as_posix()}"'}
-    result = subprocess.run(["git", "rebase", "-i", f"HEAD~{n}"],
+    result = subprocess.run(["git", "rebase", "-i", "--root" if root else f"HEAD~{n}"],
                             check=False, env=env)
     if result.returncode != 0:
-        print("ERROR: rebase failed. Resolve manually and run `git rebase --continue`.")
+        print("ERROR: rebase failed.")
+        _restore(tip)
         sys.exit(1)
     # A commit-msg hook can strip the trailer from a "done" amend.
     after = trailers()
-    missing = [c for c in subprocess.check_output(
-        ["git", "log", "--format=%H", f"HEAD~{n}..HEAD"], timeout=120).decode().split()
-        if after.get(c) is None]
+    missing = [c for c in _git("log", "--format=%H", f"--max-count={n}").split()
+               if after.get(c) is None]
     if missing:
         print(f"ERROR: --recent left {len(missing)} commit(s) without a parsed "
               f"co-author trailer: {' '.join(c[:7] for c in missing)}")
+        _restore(tip)
         sys.exit(1)
