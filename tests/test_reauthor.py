@@ -354,12 +354,13 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
 
 def test_a_missing_or_broken_filter_repo_prints_its_error_line_in_every_mode(tmp):
     d, broken = _fixture(os.path.join(tmp, "r")), _stub(os.path.join(tmp, "broken"), "exit 1\n")
-    for path in (tmp, broken):
-        os.symlink(shutil.which("git"), os.path.join(path, "git"))
-    for path, mode in ((p, m) for p in (tmp, broken) for m in _MODES):
+    for path, tool in ((p, t) for p in (tmp, broken) for t in ("git", "cp", "rm")):  # --recent's rebase needs all three
+        os.symlink(shutil.which(tool), os.path.join(path, tool))
+    head = _tip(d, "HEAD")
+    for path, mode, recent in ((p, m, r) for p in (tmp, broken) for m in _MODES for r in ([], ["--recent", "1", *OLD])):
         with mock.patch.dict(os.environ, PATH=path), contextlib.chdir(d):
-            code, out, _err = _util.call_main(_RA.main, ["reauthor", *_MODES[mode][0]])
-        assert code == 1 and f"ERROR: git-filter-repo is required for {'--older / --all' if mode in ('--older', '--all') else mode} but is not installed." in out.splitlines(), (path, mode, out)
+            code, out, _err = _util.call_main(_RA.main, ["reauthor", *recent, *_MODES[mode][0]])
+        assert code == 1 and _tip(d, "HEAD") == head and f"ERROR: git-filter-repo is required for {'--older / --all' if mode in ('--older', '--all') else mode} but is not installed." in out.splitlines(), (path, mode, recent, out)
 
 
 def test_runs_that_rewrite_nothing(tmp):
