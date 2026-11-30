@@ -401,8 +401,8 @@ _SHAPES = [
      f"two\n\nReviewed-by: R\n <r@x.invalid>\n{X}\n"),
     # git keeps a block holding other lines only while its trailer lines * 3 >= those lines.
     (f"two\n\n{SOB}\nCo-authored-by: A <a@x.invalid>\n" + _N6, None, f"two\n\n{SOB}\n{_N6}{X}\n"),
-    (f"two\n\n{SOB}\n <d@x.invalid>\n" + "".join(f"Co-authored-by: {c} <c@x.invalid>\n" for c in "ABC") + _N6 + "n6\n",
-     None, f"two\n\n{_N6}n6\n\n{SOB}\n <d@x.invalid>\n{X}\n")]
+    (f"two\n\n{SOB}\n <d@x.invalid>\nReviewed-by : R <r@example.invalid>\n" + "".join(f"Co-authored-by: {c} <c@x.invalid>\n" for c in "ABC") + _N6 + "n6\n",
+     None, f"two\n\n{SOB}\n <d@x.invalid>\nReviewed-by : R <r@example.invalid>\n{_N6}n6\n{X}\n")]
 
 
 def _trailers(d, *args):
