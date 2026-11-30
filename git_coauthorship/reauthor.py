@@ -543,15 +543,24 @@ def _run_filter_repo(command):
     return result
 
 
+def _require_filter_repo(flags):
+    """Exit 1 with the ERROR line unless `git-filter-repo --help` succeeds."""
+    try:
+        found = subprocess.run(["git-filter-repo", "--help"],
+                               capture_output=True, check=False).returncode == 0
+    except OSError:  # an absent program raises instead of returning a status
+        found = False
+    if not found:
+        print(f"ERROR: git-filter-repo is required for {flags} but is not installed.")
+        sys.exit(1)
+
+
 def filter_repo_with_mapping(mapping, stop_full=None, all_refs=False,
                              replace=False):
     if not mapping:
         print("[filter-repo] No matching commits; history left untouched.")
         return
-    if subprocess.run(["git-filter-repo", "--help"], capture_output=True,
-                      check=False).returncode != 0:
-        print("ERROR: git-filter-repo is required for --older / --all but is not installed.")
-        sys.exit(1)
+    _require_filter_repo("--older / --all")
 
     # Each new message, written here where git's parse of the old one is at
     # hand, goes to JSON for the callback to read once.
@@ -646,10 +655,7 @@ def rename_trailer(old_name, old_email, new_name, new_email, stop_full=None,
     Values are passed to the git-filter-repo callback via a JSON sidecar
     (not string-interpolated into the callback source) so names containing
     quotes or regex metacharacters can't break the generated code."""
-    if subprocess.run(["git-filter-repo", "--help"], capture_output=True,
-                      check=False).returncode != 0:
-        print("ERROR: git-filter-repo is required for --rename but is not installed.")
-        sys.exit(1)
+    _require_filter_repo("--rename")
 
     cfg = {
         "old_name": old_name,
@@ -784,10 +790,7 @@ def rewrite_identity(field, old_name, old_email, new_name, new_email,
         "[warn] GPG signatures in the processed history will be stripped; "
         "signed commits and their descendants will receive new SHAs."
     )
-    if subprocess.run(["git-filter-repo", "--help"], capture_output=True,
-                      check=False).returncode != 0:
-        print(f"ERROR: git-filter-repo is required for {flag} but is not installed.")
-        sys.exit(1)
+    _require_filter_repo(flag)
 
     cfg = {
         "old_name": old_name,
