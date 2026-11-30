@@ -5,10 +5,12 @@ This standalone package provides the history-rewrite half of the
 git-coauthorship wheel. It is intended for agent-authored repositories and
 keeps the original rewrite behavior intact.
 
---recent   Rebase last N commits; add trailer if missing. N may reach the
-           root commit. A range holding a merge is refused before anything
-           is touched, so no commit a merge brought in gets the trailer. A
-           failed run puts the branch back where it was.
+--recent   Rebase last N commits; add trailer if missing. N runs from 1 (0
+           only beside --stop-at, a no-op) up to the root commit. A range
+           holding a merge is refused before anything is touched, so no
+           commit a merge brought in gets the trailer. A rebase that fails,
+           or that leaves a commit without the trailer, puts the branch back
+           where it was.
 --older    Fill ALL gaps in the current branch's history. Each gap looks
            backward to the nearest coauthored commit for its author:
              - If that trailer matches --older-inherit REGEX → inherit it
@@ -924,7 +926,7 @@ def main():
 
         if args.recent:
             print(f"[rebase] Tagging last {recent_n} commits with: {recent_trailer}")
-            if rebase_n or stop_full is None:
+            if rebase_n:
                 rebase_recent(rebase_n, recent_trailer, get_all_trailers, _tmp_path)
 
         if args.older:
