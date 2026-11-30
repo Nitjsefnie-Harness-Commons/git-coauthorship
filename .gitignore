@@ -54,7 +54,6 @@
 !/.github/perf-budgets.json
 !/.github/size-baseline.json
 !/.github/scripts/
-!/.github/scripts/commit_scopes.py
 !/.github/scripts/conflict_markers.sh
 !/.github/scripts/gate_base_freshness.py
 !/.github/scripts/gate_wait.py
@@ -63,7 +62,6 @@
 !/.github/scripts/perf_history.py
 !/.github/scripts/perf_reauthor_mapping.py
 !/.github/scripts/ratchet_thresholds.py
-!/.github/scripts/test_commit_scopes.py
 !/.github/scripts/test_conflict_markers.py
 !/.github/scripts/test_gate_base_freshness.py
 !/.github/scripts/test_gate_list.py

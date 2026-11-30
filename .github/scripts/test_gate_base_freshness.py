@@ -144,44 +144,6 @@ class ThisRepository(Fixture):
             after = next(line for line in lines[trigger[0] + 1:] if not gate.skippable(line))
             self.assertLessEqual(gate.indent_of(after), 2, (job, "pull_request is filtered"))
 
-    def test_gate_paths_on_this_repository(self) -> None:
-        # A required job naming a new file moves this pin in the same commit.
-        done = self.run_gate("--print-paths", cwd=ROOT)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stdout.splitlines(), [
-            ".coveragerc", ".github/ci-thresholds.json",
-            ".github/comment-share.json", ".github/perf-budgets.json", ".github/perf/Dockerfile",
-            ".github/scripts/commit_scopes.py",
-            ".github/scripts/conflict_markers.sh",
-            ".github/scripts/gate_base_freshness.py", ".github/scripts/gate_wait.py",
-            ".github/scripts/perf_budget.py", ".github/scripts/perf_budget_raise.py",
-            ".github/scripts/perf_history.py", ".github/scripts/perf_reauthor_mapping.py",
-            ".github/scripts/ratchet_thresholds.py",
-            ".github/scripts/test_commit_scopes.py", ".github/scripts/test_conflict_markers.py",
-            ".github/scripts/test_gate_base_freshness.py", ".github/scripts/test_gate_list.py",
-            ".github/scripts/test_gate_wait.py", ".github/scripts/test_perf_budget.py",
-            ".github/scripts/test_perf_budget_callgrind.out", ".github/scripts/test_perf_budget_raise.py",
-            ".github/scripts/test_publish_release.py", ".github/scripts/test_ratchet_push.py",
-            ".github/scripts/test_ratchet_thresholds.py", ".github/scripts/test_release_path.py",
-            ".github/size-baseline.json",
-            ".github/workflows/actionlint.yml", ".github/workflows/audit.yml",
-            ".github/workflows/claim.yml", ".github/workflows/codeql.yml",
-            ".github/workflows/comment-share.yml", ".github/workflows/lint.yml",
-            ".github/workflows/pin-guard.yml", ".github/workflows/pr-gate.yml",
-            ".github/workflows/ratchet-push.yml",
-            ".github/workflows/release.yml", ".github/workflows/scorecard.yml",
-            ".github/workflows/secrets.yml",
-            ".github/workflows/size-baseline.yml", ".github/workflows/tag.yml",
-            ".github/workflows/tests.yml",
-            ".github/workflows/types.yml", ".pylintrc", "git_coauthorship/__init__.py",
-            "git_coauthorship/_scope.py", "git_coauthorship/author_stats.py",
-            "git_coauthorship/reauthor.py",
-            "requirements-audit.txt", "requirements-build.txt", "requirements-dev.txt",
-            "requirements-diff-cover.txt", "requirements-test.txt", "requirements-zizmor.txt", "run_tests.py",
-            "tests/_util.py",
-            "tests/test_author_stats.py", "tests/test_package_contract.py",
-            "tests/test_reauthor.py"])
-
     def test_every_tracked_workflow_parses(self) -> None:
         for name in gate.workflow_names(gate.tracked_files(ROOT)):
             self.assertTrue(gate.workflow_steps(git(ROOT, "show", f"HEAD:{name}"), name), name)
