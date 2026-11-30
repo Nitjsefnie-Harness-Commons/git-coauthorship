@@ -50,7 +50,27 @@ def _restore(tip):
     print(f"[rebase] The branch is back at {tip[:7]}.")
 
 
+def _paths(*args):
+    out = subprocess.check_output(["git", *args], timeout=120)
+    return {os.fsdecode(p) for p in out.split(b"\0") if p}
+
+
 def rebase_recent(n, trailer, trailers, sidecar):
+    """Untracked files stay in place for the rebase except the ones a commit of
+    the last n adds, changes or deletes: git will not check those out over them,
+    so just they are stashed meanwhile and put back, ahead of main()'s own pop."""
+    clash = sorted(_paths("ls-files", "-z", "--others", "--exclude-standard")
+                   & _paths("log", "-z", "--relative", "--no-renames", "--name-only", "--format=", f"--max-count={n}"))
+    if clash:
+        subprocess.run(["git", "stash", "push", "-q", "-u", "-m", "reauthor untracked", "--", *clash], check=True, timeout=120)
+    try:
+        _rebase_recent(n, trailer, trailers, sidecar)
+    finally:
+        if clash:
+            subprocess.run(["git", "stash", "pop", "-q"], check=True, timeout=120)
+
+
+def _rebase_recent(n, trailer, trailers, sidecar):
     tip = _git("rev-parse", "HEAD")
     commits = _git("log", "--reverse", "--format=%H", f"--max-count={n}").split("\n")
     root = subprocess.run(["git", "rev-parse", "-q", "--verify", f"HEAD~{n}"],
