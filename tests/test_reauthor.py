@@ -472,10 +472,13 @@ def test_recent_with_older_tags_only_the_newest_n(tmp):
 
 
 def test_build_mapping_tags_the_newest_n_of_a_newest_first_list(_tmp):
-    """A newest commit the rebase left without a trailer still gets the recent one."""
+    """build_mapping's recent slice, its skip of trailered commits and --between's anchoring, without the rebase."""
     with mock.patch.object(_RA, "get_all_trailers", lambda: {"c": "T"}):
         for n, want in ((1, {"d": "R", "b": "O", "a": "O"}), (2, {"d": "R", "b": "O", "a": "O"}), (3, {"d": "R", "b": "R", "a": "O"})):
             assert _RA.build_mapping(list("dcba"), n, "R", "O") == want, n
+    for n, have, want in ((1, "abe", "dc"), (0, "ab", ""), (1, "e", ""), (1, "ce", "d")):  # --between: recent block anchors, ends do not
+        with mock.patch.object(_RA, "get_all_trailers", return_value=dict.fromkeys(have, "T")):
+            assert set(_RA.build_mapping(list("edcba"), n, "R", "O", between=True)) == set(want), (n, have)
 
 
 def test_a_trailer_block_missing_from_its_message_is_refused(_tmp):

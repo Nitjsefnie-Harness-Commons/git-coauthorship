@@ -428,9 +428,9 @@ def build_mapping(commits, recent_n, recent_trailer, older_default_trailer,
         else:
             gap.append(h)
 
-    # The trailing gap is anchored on only one side, so it is never an
-    # interior gap — --between leaves it alone; otherwise close it.
-    if gap and not between:
+    # The trailing gap is anchored on one side, so --between leaves it alone,
+    # unless the recent block (co-authored by now) anchors its newer side.
+    if gap and (not between or seen_trailer and commits[:recent_n]):
         for g in gap:
             mapping[g] = boundary
 
