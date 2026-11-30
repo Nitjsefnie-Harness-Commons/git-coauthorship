@@ -86,6 +86,25 @@ def repo(d, messages, author, committer=None):
     return [commit(d, message, author, committer) for message in messages]
 
 
+def stub(directory, script):
+    """A POSIX-shell git-filter-repo in `directory` -> directory."""
+    if os.name == "nt":
+        skip("the git-filter-repo stub is a POSIX shell script")
+    os.makedirs(directory, exist_ok=True)
+    with open(os.path.join(directory, "git-filter-repo"), "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\n" + script)
+    os.chmod(f.name, 0o700)
+    return directory
+
+
+def capture(cmd, log=None, **kwargs):
+    """`cmd` run to completion -> its CompletedProcess with text output; with `log`, through that file as a shell's `> log 2>&1` does."""
+    with open(log or os.devnull, "w", encoding="utf-8") as sink:
+        r = subprocess.run(cmd, text=True, check=False, timeout=300, **({"stdout": sink, "stderr": subprocess.STDOUT} if log else {"capture_output": True}), **kwargs)
+    r.stdout = Path(log).read_text(encoding="utf-8") if log else r.stdout
+    return r
+
+
 def bare_env(*first):
     """The environment with PATH = the `first` directories, then those of git
     and the shell tools a reauthor run launches: git-filter-repo is on it only

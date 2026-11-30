@@ -26,17 +26,6 @@ def _require_filter_repo():
         _util.skip("git-filter-repo is not available on PATH")
 
 
-def _stub(directory, script):
-    """A POSIX-shell git-filter-repo in `directory` -> directory."""
-    if os.name == "nt":
-        _util.skip("the git-filter-repo stub is a POSIX shell script")
-    os.makedirs(directory, exist_ok=True)
-    with open(os.path.join(directory, "git-filter-repo"), "w", encoding="utf-8") as f:
-        f.write("#!/bin/sh\n" + script)
-    os.chmod(f.name, 0o700)
-    return directory
-
-
 def _out(d, *args, env=None):
     return _util.git(d, *args, env=env).stdout.strip()
 
@@ -71,10 +60,9 @@ def _sign(d):
     return commit
 
 
-def _reauthor(d, *args, env=None, code=0):
+def _reauthor(d, *args, env=None, code=0, log=None):
     with tempfile.TemporaryDirectory(prefix="own tmp ") as private:  # the run's own TMPDIR, with a space: it leaves nothing there, however it ends
-        r = subprocess.run([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], cwd=d, env={**(env or os.environ), "TMPDIR": private},
-                           capture_output=True, text=True, check=False, timeout=300)
+        r = _util.capture([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], log, cwd=d, env={**(env or os.environ), "TMPDIR": private})
         assert r.returncode == code, f"reauthor.py exited {r.returncode}: {r.stdout}\n{r.stderr}"
         assert not os.listdir(private), "a run left files in its TMPDIR"
     return r
@@ -193,10 +181,10 @@ def test_restore_does_not_copy_global_remote_values_into_local_config(tmp):
 
 def test_failed_filter_repo_still_restores_remote_and_upstream(tmp):
     _util.require_git()
-    fake = _stub(os.path.join(tmp, "bin"), 'if [ "$1" = "--help" ]; then exit 0; fi\n'
-                 "git config --remove-section remote.origin >/dev/null 2>&1 || true\n"
-                 "git config --remove-section branch.main >/dev/null 2>&1 || true\n"
-                 "exit 9\n")
+    fake = _util.stub(os.path.join(tmp, "bin"), 'if [ "$1" = "--help" ]; then exit 0; fi\n'
+                      "git config --remove-section remote.origin >/dev/null 2>&1 || true\n"
+                      "git config --remove-section branch.main >/dev/null 2>&1 || true\n"
+                      "exit 9\n")
     d, remote = _tracked(tmp)
     env = {**os.environ, "PATH": fake + os.pathsep + os.environ["PATH"]}
 
@@ -297,7 +285,7 @@ def _main_in(d, *args):
     filter-repo pass); without git-filter-repo passes are only recorded."""
     found, runs, real = shutil.which("git-filter-repo"), [], _RA.__dict__["_run_filter_repo"]
     path = os.environ["PATH"]
-    path = path if found else _stub(os.path.join(d, os.pardir, "bin"), "exit 0\n") + os.pathsep + path
+    path = path if found else _util.stub(os.path.join(d, os.pardir, "bin"), "exit 0\n") + os.pathsep + path
 
     def recording(command):
         runs.append((sys.stdout.tell(), command))
@@ -355,7 +343,7 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
 
 
 def test_a_missing_or_broken_filter_repo_prints_its_error_line_in_every_mode(tmp):
-    d, broken = _fixture(os.path.join(tmp, "r")), _stub(os.path.join(tmp, "broken"), "exit 1\n")
+    d, broken = _fixture(os.path.join(tmp, "r")), _util.stub(os.path.join(tmp, "broken"), "exit 1\n")
     head = _tip(d, "HEAD")
     for path, mode, recent in ((p, m, r) for p in (tmp, broken) for m in _MODES for r in ([], ["--recent", "1", *OLD])):
         with mock.patch.dict(os.environ, _util.bare_env(path)), contextlib.chdir(d):
@@ -445,13 +433,15 @@ def test_recent_tags_empty_commits_and_ends_loudly_when_one_stays_untagged(tmp):
         _util.repo(d := os.path.join(tmp, str(i)), ["zero"], OLD)
         for message in ("one", "two"):
             _out(d, "commit", "-q", "--allow-empty", "-m", message)
+            _out(d, "mv", "-k", "f.txt", "g.txt")  # "two" renames f.txt away; f.txt is then back untracked, and the rebase cannot check "one" out over it
+        Path(d, "f.txt").write_text("zero")
         if hook:
             Path(d, ".git", "hooks", "commit-msg").write_text(f"#!/bin/sh\n{hook}\n")
             os.chmod(Path(d, ".git", "hooks", "commit-msg"), 0o700)
         Path(d, "wip.txt").write_text("wip\n")
         _out(d, "add", "wip.txt")  # staged: a reset after the stash pop would drop it
         before, r = _state(d), _reauthor(d, "--recent", "2", *NEW, code=int(bool(hook)), env=_util.bare_env())
-        assert ("Done." in r.stdout.splitlines()) == (not hook) and error in r.stdout and (_state(d) == before if hook else _trailers(d, "-2") == [f"{X}\n"] * 2), (hook, r.stdout)
+        assert ("Done." in r.stdout.splitlines()) == (not hook) and error in r.stdout and (_state(d) == before if hook else _trailers(d, "-2") == [f"{X}\n"] * 2 and Path(d, "f.txt").is_file()), (hook, r.stdout)
 
 
 def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
@@ -459,7 +449,7 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
     two = [["commit", "-q", "--allow-empty", "-m", "two"]]
     side = [["checkout", "-q", "-b", "side"], ["commit", "-q", "--allow-empty", "-m", "side"], ["checkout", "-q", "main"], *two, ["merge", "-q", "--no-edit", "side"]]
     rows = [("2", side, "ERROR: --recent 2 reaches merge commit "), ("4", two, "ERROR: --recent 4 exceeds the 3 commits"),
-            ("1", two, "ERROR: a rebase is already in progress"), ("3", two, "Done."), ("0", two, "ERROR: --recent 0: N must be at least 1."), ("-1", two, "ERROR: --recent -1: N")]
+            ("1", two, "ERROR: a rebase is already in progress"), ("3", two, "Done."), ("0", two, "ERROR: --recent 0: N must be at least 1."), ("-1", two, "ERROR: --recent -1: N"), ("3", two, "Done.")]  # the last has a change of its own to stash on top of the user's
     for i, (n, setup, said) in enumerate(rows):
         _util.repo(d := os.path.join(tmp, str(i)), ["zero", "one"], OLD)
         for args in setup:
@@ -467,9 +457,12 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
         if "in progress" in said:
             Path(d, ".git", "rebase-merge").mkdir()
         Path(d, "wip.txt").write_text("wip\n")
-        before, r = _state(d), _reauthor(d, "--recent", n, *NEW, code=int(said != "Done."))
+        _ = Path(d, "f.txt").write_text("mine\n"), _out(d, "stash", "push", "-q")  # the user's own stash, which a run with nothing tracked to stash must leave alone
+        edit = i == len(rows) - 1 and Path(d, "f.txt").write_text("edit\n")
+        before, r = _state(d), _reauthor(d, "--recent", n, *NEW, code=int(said != "Done."), log=Path(d, "inside.log") if said == "Done." else None)  # output redirected into the work tree
         assert said + _out(d, "rev-parse", "HEAD")[:7] * (setup is side) in r.stdout and (
-            _trailers(d) == [f"{X}\n"] * 3 if said == "Done." else _state(d) == before and "auto-stash" not in r.stdout), (n, said, r.stdout)
+            _trailers(d) == [f"{X}\n"] * 3 and _git(d, "stash", "list").stdout == before[2] and "No local" not in r.stdout and ("auto-stash" in r.stdout) == bool(edit) == (Path(d, "f.txt").read_text() == "edit\n")
+            if said == "Done." else _state(d) == before and "auto-stash" not in r.stdout), (n, said, r.stdout)
 
 
 def test_older_anchors_and_inherits_only_trailers_git_parses(tmp):

@@ -296,22 +296,21 @@ def matches_inherited_trailer(trailer, pattern):
     return bool(trailer and pattern and re.search(pattern, trailer))
 
 
+def _stash_tip():
+    return subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/stash"],
+                          capture_output=True, check=False, timeout=60).stdout
+
+
 def stash_if_needed():
-    dirty = (
-        subprocess.run(["git", "diff", "--quiet"], check=False,
-                       timeout=60).returncode != 0
-        or subprocess.run(["git", "diff", "--cached", "--quiet"], check=False,
-                          timeout=60).returncode != 0
-        or bool(
-            subprocess.check_output(
-                ["git", "ls-files", "--others", "--exclude-standard"],
-                timeout=60,
-            ).decode().strip()
-        )
-    )
-    if dirty:
-        git("stash", "push", "-u", "-m", "reauthor auto-stash")
-    return dirty
+    """Stash tracked changes -> whether this run made a stash entry. Untracked
+    files stay put: a file the caller redirected this run's output into keeps
+    receiving it, and no stash entry made earlier is ever popped."""
+    before = _stash_tip()
+    saved = git("stash", "push", "-m", "reauthor auto-stash", capture_output=True, text=True).stdout
+    made = _stash_tip() != before
+    if made:  # a clean tree makes git say "No local changes to save"
+        print(saved, end="")
+    return made
 
 
 def pop_stash():
