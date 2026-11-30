@@ -129,6 +129,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -156,13 +157,12 @@ def run(cmd, *, timeout=120, **kwargs):
     return subprocess.run(cmd, check=True, timeout=timeout, **kwargs)
 
 
-def _tmp_path(name):
-    """Per-run sidecar path under the platform temp dir (POSIX /tmp, Windows
-    %TEMP%). PID-suffixed so concurrent runs can't collide. Generated
-    filter-repo / rebase-exec code receives this path as a JSON-encoded
-    literal — never a hardcoded '/tmp/...' string, which broke on Windows
-    and collided across runs."""
-    return Path(tempfile.gettempdir()) / f'coauthor_{os.getpid()}_{name}'
+def _tmp_path(run_dir, name):
+    """Sidecar path inside the run's own directory, which main() creates
+    private and removes afterwards. Generated filter-repo / rebase-exec code
+    receives this path as a JSON-encoded literal — never a hardcoded
+    '/tmp/...' string, which broke on Windows."""
+    return Path(run_dir) / name
 
 
 def git(*args, **kwargs):
@@ -513,7 +513,7 @@ def _require_filter_repo(flags):
         sys.exit(1)
 
 
-def filter_repo_with_mapping(mapping, stop_full=None, all_refs=False,
+def filter_repo_with_mapping(run_dir, mapping, stop_full=None, all_refs=False,
                              replace=False):
     if not mapping:
         print("[filter-repo] No matching commits; history left untouched.")
@@ -523,14 +523,14 @@ def filter_repo_with_mapping(mapping, stop_full=None, all_refs=False,
     # Each new message, written here where git's parse of the old one is at
     # hand, goes to JSON for the callback to read once.
     texts = messages("--all" if all_refs else "HEAD")
-    map_path = _tmp_path("map.json")
+    map_path = _tmp_path(run_dir, "map.json")
     map_path.write_text(json.dumps({
         h: with_trailer(*texts[h], trailer, replace)
         for h, trailer in mapping.items()}), encoding="utf-8")
 
     # Write callback to file (git-filter-repo expects the FUNCTION BODY, not a
     # def). The sidecar path is embedded as a JSON-encoded literal.
-    callback_path = _tmp_path("callback.py")
+    callback_path = _tmp_path(run_dir, "callback.py")
     callback = (
         'import json\n'
         'if "_messages" not in globals():\n'
@@ -546,14 +546,14 @@ def filter_repo_with_mapping(mapping, stop_full=None, all_refs=False,
     _run_filter_repo(command)
 
 
-def filter_all(name, email, stop_full=None, all_refs=False):
+def filter_all(run_dir, name, email, stop_full=None, all_refs=False):
     trailer_line = build_trailer(name, email)
     if stop_full is None:
         # Every commit filter-repo's scope reaches gets the trailer.
         newer = subprocess.check_output(
             ["git", "rev-list", "--all" if all_refs else "HEAD"],
             timeout=120).decode().split()
-        filter_repo_with_mapping(dict.fromkeys(newer, trailer_line),
+        filter_repo_with_mapping(run_dir, dict.fromkeys(newer, trailer_line),
                                  all_refs=all_refs, replace=True)
         return
     # Bounded path: build a mapping of {commit_id: trailer} for commits
@@ -564,7 +564,7 @@ def filter_all(name, email, stop_full=None, all_refs=False):
         print("[stop-at] No commits newer than stop boundary — nothing to do.")
         return
     print(f"[filter-repo] --all bounded by stop-at: {len(mapping)} commits will be rewritten.")
-    filter_repo_with_mapping(mapping, stop_full=stop_full, replace=True)
+    filter_repo_with_mapping(run_dir, mapping, stop_full=stop_full, replace=True)
 
 
 def rename_scope(old_name, old_email, all_refs, scope=None):
@@ -596,7 +596,7 @@ def rename_scope(old_name, old_email, all_refs, scope=None):
     return matches, scope_refs(all_refs)
 
 
-def rename_trailer(old_name, old_email, new_name, new_email, stop_full=None,
+def rename_trailer(run_dir, old_name, old_email, new_name, new_email, stop_full=None,
                    restrict=None, all_refs=False, dry_run=False):
     """Rewrite every `Co-Authored-By: <old_name> <<old_email>>` trailer to the
     new name/email. Case-insensitive on the trailer key. Commits without the
@@ -654,7 +654,7 @@ def rename_trailer(old_name, old_email, new_name, new_email, stop_full=None,
         print("[rename] --dry-run: stopping before any rewrite.")
         return
 
-    cfg_path = _tmp_path("rename.json")
+    cfg_path = _tmp_path(run_dir, "rename.json")
     cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
 
     # Shared callback prologue: build the old-trailer regex + new-trailer bytes.
@@ -718,7 +718,7 @@ def matching_identity_commits(field, old_name, old_email, stop_full=None,
     return matches
 
 
-def rewrite_identity(field, old_name, old_email, new_name, new_email,
+def rewrite_identity(run_dir, field, old_name, old_email, new_name, new_email,
                      stop_full=None, all_refs=False):
     """Overwrite the git identity in `field` ('author' or 'committer') on
     every commit whose identity in THAT SAME field matches
@@ -764,8 +764,8 @@ def rewrite_identity(field, old_name, old_email, new_name, new_email,
         cfg["newer"] = newer
 
     # Field-specific sidecar name: --reauthor and --recommitter can run in
-    # the SAME invocation, and _tmp_path is only PID-unique.
-    cfg_path = _tmp_path(f"{field}.json")
+    # the SAME invocation, sharing one run directory.
+    cfg_path = _tmp_path(run_dir, f"{field}.json")
     cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
 
     gate = (
@@ -787,15 +787,15 @@ def rewrite_identity(field, old_name, old_email, new_name, new_email,
                       "--commit-callback", callback])
 
 
-def reauthor(old_name, old_email, new_name, new_email, stop_full=None, all_refs=False):
+def reauthor(run_dir, old_name, old_email, new_name, new_email, stop_full=None, all_refs=False):
     """Rewrite the AUTHOR identity. See rewrite_identity()."""
-    return rewrite_identity("author", old_name, old_email, new_name, new_email,
+    return rewrite_identity(run_dir, "author", old_name, old_email, new_name, new_email,
                             stop_full=stop_full, all_refs=all_refs)
 
 
-def recommitter(old_name, old_email, new_name, new_email, stop_full=None, all_refs=False):
+def recommitter(run_dir, old_name, old_email, new_name, new_email, stop_full=None, all_refs=False):
     """Rewrite the COMMITTER identity. See rewrite_identity()."""
-    return rewrite_identity("committer", old_name, old_email, new_name,
+    return rewrite_identity(run_dir, "committer", old_name, old_email, new_name,
                             new_email, stop_full=stop_full, all_refs=all_refs)
 
 
@@ -917,17 +917,18 @@ def main():
     recent_n = int(args.recent[0]) if args.recent else 0
     rebase_n = recent_range(recent_n, stop_full, commits_after_stop(stop_full) or []) if args.recent else 0
 
-    lease = read_lease() if args.push else None
-    dirty = stash_if_needed()
-
+    run_dir = tempfile.mkdtemp(prefix="coauthor_")  # private to this run; removed in the finally below
+    dirty = False
     try:
+        lease = read_lease() if args.push else None
+        dirty = stash_if_needed()
         recent_trailer = build_trailer(args.recent[1], args.recent[2]) if args.recent else None
         older_default = build_trailer(args.older[0], args.older[1]) if args.older else None
 
         if args.recent:
             print(f"[rebase] Tagging last {recent_n} commits with: {recent_trailer}")
             if rebase_n:
-                rebase_recent(rebase_n, recent_trailer, get_all_trailers, _tmp_path)
+                rebase_recent(rebase_n, recent_trailer, get_all_trailers, lambda name: _tmp_path(run_dir, name))
 
         if args.older:
             commits = get_all_commits()
@@ -943,12 +944,12 @@ def main():
                 f"{args.older_inherit!r}"
             )
             announce_scope("older", args.all_refs, stop_full)
-            filter_repo_with_mapping(mapping, stop_full=stop_full, all_refs=args.all_refs)
+            filter_repo_with_mapping(run_dir, mapping, stop_full=stop_full, all_refs=args.all_refs)
 
         if args.all:
             print(f"[filter-repo] Tagging ALL commits with: {build_trailer(args.all[0], args.all[1])}")
             announce_scope("all", args.all_refs, stop_full)
-            filter_all(args.all[0], args.all[1], stop_full=stop_full, all_refs=args.all_refs)
+            filter_all(run_dir, args.all[0], args.all[1], stop_full=stop_full, all_refs=args.all_refs)
 
         if args.rename:
             on, oe, nn, ne = args.rename
@@ -957,7 +958,7 @@ def main():
             )
             if window is not None:
                 print(f"[scope] author-date window restricts to {len(window)} commit(s).")
-            rename_trailer(on, oe, nn, ne, stop_full=stop_full,
+            rename_trailer(run_dir, on, oe, nn, ne, stop_full=stop_full,
                            restrict=window, all_refs=args.all_refs,
                            dry_run=args.dry_run)
 
@@ -967,7 +968,7 @@ def main():
                 f"[filter-repo] Reauthoring: author {on} <{oe}>  ->  {nn} <{ne}>"
             )
             announce_scope("reauthor", args.all_refs, stop_full)
-            reauthor(on, oe, nn, ne, stop_full=stop_full, all_refs=args.all_refs)
+            reauthor(run_dir, on, oe, nn, ne, stop_full=stop_full, all_refs=args.all_refs)
 
         if args.recommitter:
             on, oe, nn, ne = args.recommitter
@@ -975,12 +976,13 @@ def main():
                 f"[filter-repo] Recommitting: committer {on} <{oe}>  ->  {nn} <{ne}>"
             )
             announce_scope("recommitter", args.all_refs, stop_full)
-            recommitter(on, oe, nn, ne, stop_full=stop_full, all_refs=args.all_refs)
+            recommitter(run_dir, on, oe, nn, ne, stop_full=stop_full, all_refs=args.all_refs)
 
         if args.push:
             push(lease, args.dry_run)
 
     finally:
+        shutil.rmtree(run_dir)
         if dirty:
             pop_stash()
 

@@ -97,6 +97,22 @@ def bare_env(*first):
     return {**os.environ, "PATH": os.pathsep.join([*first, *dirs])}
 
 
+@contextlib.contextmanager
+def planted_links():
+    """The temp directory of one in-process run, holding links at the names an earlier run of this
+    process would have used: the run leaves their target, them and nothing else as it found them."""
+    names = "rename.json map.json callback.py author.json committer.json rebase_todo".split()
+    links = [] if os.name == "nt" else [f"coauthor_{os.getpid()}_{n}" for n in names]  # a Windows link needs privileges
+    with tempfile.TemporaryDirectory() as private, mock.patch.object(tempfile, "tempdir", private):
+        victim = Path(private, "victim")
+        victim.write_text("keep", encoding="utf-8")
+        for link in links:
+            os.symlink(victim, Path(private, link))
+        yield
+        assert victim.read_text(encoding="utf-8") == "keep", "a run wrote through a planted link"
+        assert sorted(os.listdir(private)) == sorted(["victim", *links]), "a run left files in its temp directory"
+
+
 def call_main(main, argv):
     """Run a tool's main() as `argv` -> (exit status, stdout, stderr)."""
     out, err = io.StringIO(), io.StringIO()
