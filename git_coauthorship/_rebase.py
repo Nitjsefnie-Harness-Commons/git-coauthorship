@@ -10,6 +10,8 @@ else:  # loaded by path
 
 
 def recent_range(n, stop_full, newer):
+    if n < 0 or n == 0 and stop_full is None:  # 0 beside --stop-at rewrites nothing
+        _refuse(f"--recent {n}: N must be at least 1.")
     # Never reach --stop-at's commit: trim N to the commits after it.
     if stop_full is not None:
         if n > len(newer):

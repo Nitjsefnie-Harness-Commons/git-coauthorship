@@ -376,8 +376,8 @@ def test_runs_that_rewrite_nothing(tmp):
             (["--dry-run", *_MODES["--reauthor"][0]], 1, "ERROR: --dry-run currently scopes --rename only."),
             (["--dry-run", *rename], 0, "[rename] --dry-run: stopping before any rewrite."),
             (["--dry-run", "--push", *rename], 0, "[push] --dry-run: push skipped."),
-            (["--rename", "Nobody", "n@example.com", *NEW], 0, none),
-            (["--stop-at", "HEAD~1", *rename], 0, none)):
+            (["--rename", "Nobody", "n@example.com", *NEW], 0, none), (["--recent", "0", *NEW, "--stop-at", "HEAD"], 0, "[stop-at] Nothing to rebase — HEAD is at or before stop boundary."),
+            (["--stop-at", "HEAD~1", *rename], 0, none), (["--recent", "-1", *NEW, "--stop-at", "HEAD~1"], 1, "ERROR: --recent -1: N must be at least 1.")):
         status, out, runs = _main_in(d, *args)
         assert (status, runs, _tip(d, "HEAD"), _tip(remote, "feature")) == (code, [], head, _tip(d, "main")) \
             and line in out.splitlines(), (args, out)
@@ -451,6 +451,7 @@ def test_recent_tags_empty_commits_and_ends_loudly_when_one_stays_untagged(tmp):
             Path(d, ".git", "hooks", "commit-msg").write_text(f"#!/bin/sh\n{hook}\n")
             os.chmod(Path(d, ".git", "hooks", "commit-msg"), 0o700)
         Path(d, "wip.txt").write_text("wip\n")
+        _out(d, "add", "wip.txt")  # staged: a reset after the stash pop would drop it
         before, r = _state(d), _reauthor(d, "--recent", "2", *NEW, code=int(bool(hook)), env=_util.bare_env(tmp))
         assert ("Done." in r.stdout.splitlines()) == (not hook) and error in r.stdout and (_state(d) == before if hook else _trailers(d, "-2") == [f"{X}\n"] * 2), (hook, r.stdout)
 
@@ -460,7 +461,7 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
     two = [["commit", "-q", "--allow-empty", "-m", "two"]]
     side = [["checkout", "-q", "-b", "side"], ["commit", "-q", "--allow-empty", "-m", "side"], ["checkout", "-q", "main"], *two, ["merge", "-q", "--no-edit", "side"]]
     rows = [("2", side, "ERROR: --recent 2 reaches merge commit "), ("4", two, "ERROR: --recent 4 exceeds the 3 commits"),
-            ("1", two, "ERROR: a rebase is already in progress"), ("3", two, "Done.")]
+            ("1", two, "ERROR: a rebase is already in progress"), ("3", two, "Done."), ("0", two, "ERROR: --recent 0: N must be at least 1."), ("-1", two, "ERROR: --recent -1: N")]
     for i, (n, setup, said) in enumerate(rows):
         _util.repo(d := os.path.join(tmp, str(i)), ["zero", "one"], OLD)
         for args in setup:
