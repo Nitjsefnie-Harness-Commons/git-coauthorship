@@ -455,6 +455,13 @@ def test_recent_with_older_tags_only_the_newest_n(tmp):
         assert _trailers(d, "--reverse") == [f"{X}\n"] * (4 - n) + [recent] * n, n
 
 
+def test_build_mapping_tags_the_newest_n_of_a_newest_first_list(_tmp):
+    """A newest commit the rebase left without a trailer still gets the recent one."""
+    with mock.patch.object(_RA, "get_all_trailers", lambda: {"c": "T"}):
+        for n, want in ((1, {"d": "R", "b": "O", "a": "O"}), (2, {"d": "R", "b": "O", "a": "O"}), (3, {"d": "R", "b": "R", "a": "O"})):
+            assert _RA.build_mapping(list("dcba"), n, "R", "O") == want, n
+
+
 def test_a_trailer_block_missing_from_its_message_is_refused(_tmp):
     """Writing around a block the message lacks would garble the message."""
     try:
