@@ -105,7 +105,7 @@ def test_zero_match_identity_rewrite_preserves_signed_history(tmp):
     _util.repo(d, ["subject"], OLD, HUMAN)
     head = _sign(d)
 
-    out = _reauthor(d, "--reauthor", "Nobody", "nobody@example.invalid", *NEW).stdout
+    out = _reauthor(d, "--reauthor", "Nobody", "nobody@example.invalid", *NEW, env=_util.bare_env(tmp)).stdout
 
     assert _out(d, "rev-parse", "HEAD") == head, "a zero-match rewrite changed signed history"
     assert "[filter-repo] --reauthor: 0 matching commits; history left untouched." in out.splitlines(), out
@@ -354,8 +354,8 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
 
 def test_a_missing_or_broken_filter_repo_prints_its_error_line_in_every_mode(tmp):
     d, broken = _fixture(os.path.join(tmp, "r")), _stub(os.path.join(tmp, "broken"), "exit 1\n")
-    for path, tool in ((p, t) for p in (tmp, broken) for t in ("git", "cp", "rm")):  # --recent's rebase needs all three
-        os.symlink(shutil.which(tool), os.path.join(path, tool))
+    for path in (tmp, broken):
+        _util.bare_env(path)
     head = _tip(d, "HEAD")
     for path, mode, recent in ((p, m, r) for p in (tmp, broken) for m in _MODES for r in ([], ["--recent", "1", *OLD])):
         with mock.patch.dict(os.environ, PATH=path), contextlib.chdir(d):
@@ -451,7 +451,7 @@ def test_recent_tags_empty_commits_and_ends_loudly_when_one_stays_untagged(tmp):
             Path(d, ".git", "hooks", "commit-msg").write_text(f"#!/bin/sh\n{hook}\n")
             os.chmod(Path(d, ".git", "hooks", "commit-msg"), 0o700)
         Path(d, "wip.txt").write_text("wip\n")
-        before, r = _state(d), _reauthor(d, "--recent", "2", *NEW, code=int(bool(hook)))
+        before, r = _state(d), _reauthor(d, "--recent", "2", *NEW, code=int(bool(hook)), env=_util.bare_env(tmp))
         assert ("Done." in r.stdout.splitlines()) == (not hook) and error in r.stdout and (_state(d) == before if hook else _trailers(d, "-2") == [f"{X}\n"] * 2), (hook, r.stdout)
 
 

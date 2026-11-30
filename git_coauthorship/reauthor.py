@@ -906,8 +906,10 @@ def main():
         print("ERROR: --dry-run currently scopes --rename only.")
         sys.exit(1)
 
-    needs = next((flag for flag, on in (("--older / --all", args.older or args.all), ("--rename", args.rename),
-                                        ("--reauthor", args.reauthor), ("--recommitter", args.recommitter)) if on), None)
+    modes = (("--older / --all", args.older or args.all), ("--rename", args.rename),
+             ("--reauthor", args.reauthor), ("--recommitter", args.recommitter))
+    needs = next((flag for flag, on in modes if on), None)
+    # shortcut: refuses --recent beside a mode that would match nothing when git-filter-repo is absent, upgrade if such runs matter
     if args.recent and needs:  # before the --recent rebase rewrites anything
         _require_filter_repo(needs)
     recent_n = int(args.recent[0]) if args.recent else 0
