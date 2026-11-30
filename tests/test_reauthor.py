@@ -434,8 +434,13 @@ def test_trailers_are_judged_and_written_as_git_parses_them(tmp):
     assert not problems, "\n".join(problems)
 
 
+def _state(d):
+    """Branch tip, HEAD, stash list, work tree, and any rebase left stopped."""
+    return [_git(d, *a).stdout for a in (["rev-parse", "main", "HEAD"], ["symbolic-ref", "HEAD"], ["stash", "list"], ["status", "--porcelain"])] + [p for p in ("rebase-merge", "rebase-apply") if Path(d, ".git", p).exists()]
+
+
 def test_recent_tags_empty_commits_and_ends_loudly_when_one_stays_untagged(tmp):
-    """An empty commit is amended like any other; a commit-msg hook that refuses or strips the trailer ends the run with no Done (the hook rows are POSIX shell: not run on Windows)."""
+    """An empty commit is amended like any other; a commit-msg hook that refuses or strips the trailer ends the run with no Done and everything as it was (the hook rows are POSIX shell: not run on Windows)."""
     rows = [("", ""), ("exit 1", "ERROR: rebase failed."),
             ('grep -v "^Co-Authored-By" "$1" >"$1.t"; mv "$1.t" "$1"', "left 2 commit(s) without a parsed co-author trailer")]
     for i, (hook, error) in enumerate(rows[:1] if os.name == "nt" else rows):
@@ -445,8 +450,27 @@ def test_recent_tags_empty_commits_and_ends_loudly_when_one_stays_untagged(tmp):
         if hook:
             Path(d, ".git", "hooks", "commit-msg").write_text(f"#!/bin/sh\n{hook}\n")
             os.chmod(Path(d, ".git", "hooks", "commit-msg"), 0o700)
-        r = _reauthor(d, "--recent", "2", *NEW, code=int(bool(hook)))
-        assert ("Done." in r.stdout.splitlines()) == (not hook) and error in r.stdout and (hook or _trailers(d, "-2") == [f"{X}\n"] * 2), (hook, r.stdout)
+        Path(d, "wip.txt").write_text("wip\n")
+        before, r = _state(d), _reauthor(d, "--recent", "2", *NEW, code=int(bool(hook)))
+        assert ("Done." in r.stdout.splitlines()) == (not hook) and error in r.stdout and (_state(d) == before if hook else _trailers(d, "-2") == [f"{X}\n"] * 2), (hook, r.stdout)
+
+
+def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
+    """A merge among the last N first-parent commits, N past the root and a rebase already in progress are refused with everything as it was; N at the root tags every commit."""
+    two = [["commit", "-q", "--allow-empty", "-m", "two"]]
+    side = [["checkout", "-q", "-b", "side"], ["commit", "-q", "--allow-empty", "-m", "side"], ["checkout", "-q", "main"], *two, ["merge", "-q", "--no-edit", "side"]]
+    rows = [("2", side, "ERROR: --recent 2 reaches merge commit "), ("4", two, "ERROR: --recent 4 exceeds the 3 commits"),
+            ("1", two, "ERROR: a rebase is already in progress"), ("3", two, "Done.")]
+    for i, (n, setup, said) in enumerate(rows):
+        _util.repo(d := os.path.join(tmp, str(i)), ["zero", "one"], OLD)
+        for args in setup:
+            _out(d, *args)
+        if "in progress" in said:
+            Path(d, ".git", "rebase-merge").mkdir()
+        Path(d, "wip.txt").write_text("wip\n")
+        before, r = _state(d), _reauthor(d, "--recent", n, *NEW, code=int(said != "Done."))
+        assert said + _out(d, "rev-parse", "HEAD")[:7] * (setup is side) in r.stdout and (
+            _trailers(d) == [f"{X}\n"] * 3 if said == "Done." else _state(d) == before and "auto-stash" not in r.stdout), (n, said, r.stdout)
 
 
 def test_older_anchors_and_inherits_only_trailers_git_parses(tmp):

@@ -5,7 +5,10 @@ This standalone package provides the history-rewrite half of the
 git-coauthorship wheel. It is intended for agent-authored repositories and
 keeps the original rewrite behavior intact.
 
---recent   Rebase last N commits; add trailer if missing.
+--recent   Rebase last N commits; add trailer if missing. N may reach the
+           root commit. A range holding a merge is refused before anything
+           is touched, so no commit a merge brought in gets the trailer. A
+           failed run puts the branch back where it was.
 --older    Fill ALL gaps in the current branch's history. Each gap looks
            backward to the nearest coauthored commit for its author:
              - If that trailer matches --older-inherit REGEX → inherit it
@@ -907,18 +910,18 @@ def main():
                                         ("--reauthor", args.reauthor), ("--recommitter", args.recommitter)) if on), None)
     if args.recent and needs:  # before the --recent rebase rewrites anything
         _require_filter_repo(needs)
+    recent_n = int(args.recent[0]) if args.recent else 0
+    rebase_n = recent_range(recent_n, stop_full, commits_after_stop(stop_full) or []) if args.recent else 0
 
     lease = read_lease() if args.push else None
     dirty = stash_if_needed()
 
     try:
-        recent_n = int(args.recent[0]) if args.recent else 0
         recent_trailer = build_trailer(args.recent[1], args.recent[2]) if args.recent else None
         older_default = build_trailer(args.older[0], args.older[1]) if args.older else None
 
         if args.recent:
             print(f"[rebase] Tagging last {recent_n} commits with: {recent_trailer}")
-            rebase_n = recent_range(recent_n, stop_full, commits_after_stop(stop_full) or [])
             if rebase_n or stop_full is None:
                 rebase_recent(rebase_n, recent_trailer, get_all_trailers, _tmp_path)
 
