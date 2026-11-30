@@ -132,11 +132,13 @@ from pathlib import Path
 
 if __package__:
     from ._push import push, read_lease
+    from ._rebase import rebase_recent, recent_range
     from ._scope import announce_scope, refs_args, scope_lines, scope_refs
     from ._trailers import COAUTHOR, messages, with_trailer
 else:  # run as a script or loaded by path: no package to import it from
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _push import push, read_lease
+    from _rebase import rebase_recent, recent_range
     from _scope import announce_scope, refs_args, scope_lines, scope_refs
     from _trailers import COAUTHOR, messages, with_trailer
 
@@ -314,64 +316,6 @@ def pop_stash():
         print("[warn] Could not auto-pop stash. Run `git stash pop` manually.")
     else:
         print("[stash] Restored working directory.")
-
-
-def rebase_recent(n, trailer, stop_full=None):
-    # If --stop-at would land inside the last N range, shrink N so the rebase
-    # never reaches stop_full (stop_full itself stays untouched).
-    if stop_full is not None:
-        newer = commits_after_stop(stop_full) or []
-        if n > len(newer):
-            print(
-                f"[stop-at] Requested last {n} but only {len(newer)} commits are "
-                f"newer than {stop_full[:7]}; trimming N to {len(newer)}."
-            )
-            n = len(newer)
-        if n == 0:
-            print("[stop-at] Nothing to rebase — HEAD is at or before stop boundary.")
-            return
-    commits = subprocess.check_output(
-        ["git", "log", "--reverse", "--format=%H", f"HEAD~{n}..HEAD"],
-        timeout=120,
-    ).decode().strip().split("\n")
-
-    trailer_by_hash = get_all_trailers()
-    texts = messages(f"HEAD~{n}..HEAD")
-    lines = []
-    for c in commits:
-        subject = subprocess.check_output(
-            ["git", "log", "-1", "--format=%s", c], timeout=120
-        ).decode().strip()
-        lines.append(f"pick {c} {subject}")
-        if trailer_by_hash.get(c) is None:
-            msg = _tmp_path(f"msg_{c}")
-            msg.write_bytes(with_trailer(*texts[c], trailer).encode(
-                "utf-8", "surrogateescape"))
-            # git runs exec lines through sh (Git for Windows ships its own);
-            # quote the path so spaces in TEMP can't split the command.
-            lines.append("exec git commit --amend --allow-empty --cleanup=verbatim "
-                         f'-F "{msg.as_posix()}" && rm -f "{msg.as_posix()}"')
-
-    todo = _tmp_path("rebase_todo")
-    todo.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-    # GIT_SEQUENCE_EDITOR also runs through git's sh; as_posix() keeps the
-    # path unmangled on Windows (backslashes are escapes inside sh).
-    env = {**os.environ, "GIT_SEQUENCE_EDITOR": f'cp "{todo.as_posix()}"'}
-    result = subprocess.run(["git", "rebase", "-i", f"HEAD~{n}"],
-                            check=False, env=env)
-    if result.returncode != 0:
-        print("ERROR: rebase failed. Resolve manually and run `git rebase --continue`.")
-        sys.exit(1)
-    # A commit-msg hook can drop the trailer from an amend git reports as done.
-    after = get_all_trailers()
-    missing = [c for c in subprocess.check_output(
-        ["git", "log", "--format=%H", f"HEAD~{n}..HEAD"], timeout=120).decode().split()
-        if after.get(c) is None]
-    if missing:
-        print(f"ERROR: --recent left {len(missing)} commit(s) without a parsed "
-              f"co-author trailer: {' '.join(c[:7] for c in missing)}")
-        sys.exit(1)
 
 
 def build_mapping(commits, recent_n, recent_trailer, older_default_trailer,
@@ -974,7 +918,9 @@ def main():
 
         if args.recent:
             print(f"[rebase] Tagging last {recent_n} commits with: {recent_trailer}")
-            rebase_recent(recent_n, recent_trailer, stop_full=stop_full)
+            rebase_n = recent_range(recent_n, stop_full, commits_after_stop(stop_full) or [])
+            if rebase_n or stop_full is None:
+                rebase_recent(rebase_n, recent_trailer, get_all_trailers, _tmp_path)
 
         if args.older:
             commits = get_all_commits()
