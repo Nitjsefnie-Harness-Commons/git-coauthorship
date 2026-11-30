@@ -385,10 +385,10 @@ def build_mapping(commits, recent_n, recent_trailer, older_default_trailer,
     mapping = {}
     trailer_by_hash = get_all_trailers()
 
-    # Recent commits (newest N)
+    # Recent commits (newest N; `commits` is newest first)
     if recent_n > 0:
-        recent_hashes = commits[-recent_n:]
-        rest = commits[:-recent_n]
+        recent_hashes = commits[:recent_n]
+        rest = commits[recent_n:]
         for h in recent_hashes:
             if trailer_by_hash.get(h) is None:
                 mapping[h] = recent_trailer
