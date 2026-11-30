@@ -434,6 +434,21 @@ def test_trailers_are_judged_and_written_as_git_parses_them(tmp):
     assert not problems, "\n".join(problems)
 
 
+def test_recent_tags_empty_commits_and_ends_loudly_when_one_stays_untagged(tmp):
+    """An empty commit is amended like any other; a commit-msg hook that refuses or strips the trailer ends the run with no Done (the hook rows are POSIX shell: not run on Windows)."""
+    rows = [("", ""), ("exit 1", "ERROR: rebase failed."),
+            ('grep -v "^Co-Authored-By" "$1" >"$1.t"; mv "$1.t" "$1"', "left 2 commit(s) without a parsed co-author trailer")]
+    for i, (hook, error) in enumerate(rows[:1] if os.name == "nt" else rows):
+        _util.repo(d := os.path.join(tmp, str(i)), ["zero"], OLD)
+        for message in ("one", "two"):
+            _out(d, "commit", "-q", "--allow-empty", "-m", message)
+        if hook:
+            Path(d, ".git", "hooks", "commit-msg").write_text(f"#!/bin/sh\n{hook}\n")
+            os.chmod(Path(d, ".git", "hooks", "commit-msg"), 0o700)
+        r = _reauthor(d, "--recent", "2", *NEW, code=int(bool(hook)))
+        assert ("Done." in r.stdout.splitlines()) == (not hook) and error in r.stdout and (hook or _trailers(d, "-2") == [f"{X}\n"] * 2), (hook, r.stdout)
+
+
 def test_older_anchors_and_inherits_only_trailers_git_parses(tmp):
     """A glued line anchors nothing; a parsed GitHub-cased trailer anchors and
     is inherited; --between fills interior gaps only."""
