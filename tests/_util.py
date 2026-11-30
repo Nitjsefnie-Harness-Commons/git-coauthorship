@@ -86,6 +86,15 @@ def repo(d, messages, author, committer=None):
     return [commit(d, message, author, committer) for message in messages]
 
 
+def bare_env(path):
+    """The environment with PATH set to `path`, which holds only the tools a
+    reauthor run needs (never git-filter-repo) -> that environment."""
+    for tool in ("git", "cp", "rm", "grep", "mv"):
+        if not os.path.lexists(link := os.path.join(path, tool)):
+            os.symlink(shutil.which(tool), link)
+    return {**os.environ, "PATH": path}
+
+
 def call_main(main, argv):
     """Run a tool's main() as `argv` -> (exit status, stdout, stderr)."""
     out, err = io.StringIO(), io.StringIO()
