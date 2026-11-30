@@ -40,6 +40,11 @@ actionlint .github/workflows/*.yml && zizmor .github/workflows/  # workflows
 toolchain CI runs, resolved for every platform on Python 3.13; each CI
 tool has its own `requirements-*.txt`.
 
+The end-to-end rewrite tests need git-filter-repo (`requirements-filter-repo.txt`
+holds it alone; `requirements-test.txt` includes it) and skip without it. With
+`GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1`, which CI sets, a missing one fails
+them instead; any other value, or none, keeps the skip.
+
 Use `-co --exclude-standard`, not a bare `git ls-files`: a brand-new
 module is untracked until you stage it, and pylint would otherwise report
 a clean run over every file except the one you just wrote.
@@ -69,7 +74,7 @@ an informational report on the coverage of their changed lines
 
 | Workflow | What it does |
 | --- | --- |
-| `tests` | Every pull request and every push to `main` not limited to Markdown, `LICENSE` or `.gitignore`, like `lint` and `types`, so each commit gets one run. `run_tests.py` across every OS × Python pair, plus a single-run coverage job — the matrix would otherwise report the same coverage number once per pair — and the `perf` instruction-count gate below. |
+| `tests` | Every pull request and every push to `main` not limited to Markdown, `LICENSE` or `.gitignore`, like `lint` and `types`, so each commit gets one run. `run_tests.py` across every OS × Python pair, each with git-filter-repo installed and required, plus a single-run coverage job — the matrix would otherwise report the same coverage number once per pair — and the `perf` instruction-count gate below. |
 | `lint` / `types` | pylint + pycodestyle, and pyright. The `pycodestyle` job, a required check, also runs `Nitjsefnie-Actions/freshness`: it fails a pull request whose head lacks a commit of the default branch that touches a file a required check reads. |
 | `codeql` | Security analysis of the Python package and the workflows (`actions`). Findings go to the Security tab, never the build. Runs on every push to any branch, whatever files it touches, and on fork pull requests; a pull request from this repository skips it, as its head's push already published `analyze (python)`. Weekly cron on top of push, because a query published today would otherwise only ever run against files touched after it shipped. |
 | `audit` | `Nitjsefnie-Actions/dependency-audit`: `pip-audit` over every requirements manifest, each audited alone, each of which hash-pins its tool's full transitive tree. A push to any branch and every pull request run it, and `workflow_call` lets another workflow call it as a job. **Daily** cron: this answers "is a version we froze months ago still safe", and that answer changes with no commit here to hang it on. |
