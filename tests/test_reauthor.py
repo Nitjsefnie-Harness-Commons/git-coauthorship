@@ -444,6 +444,17 @@ def test_older_anchors_and_inherits_only_trailers_git_parses(tmp):
     assert _git(tmp, "log", "-1", "--format=%B", "HEAD~3").stdout == f"one\n{opus}\n\n{X}\n\n"
 
 
+def test_recent_with_older_tags_only_the_newest_n(tmp):
+    """--older fills every commit outside the newest N with its own trailer."""
+    _require_filter_repo()
+    recent = "Co-Authored-By: Recent R <r@example.invalid>\n"
+    for n in (1, 2, 3):
+        d = os.path.join(tmp, str(n))
+        _util.repo(d, ["a", "b", "c", "d"], OLD)
+        _reauthor(d, "--recent", str(n), "Recent R", "r@example.invalid", "--older", *NEW)
+        assert _trailers(d, "--reverse") == [f"{X}\n"] * (4 - n) + [recent] * n, n
+
+
 def test_a_trailer_block_missing_from_its_message_is_refused(_tmp):
     """Writing around a block the message lacks would garble the message."""
     try:
