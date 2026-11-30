@@ -72,9 +72,11 @@ def _sign(d):
 
 
 def _reauthor(d, *args, env=None, code=0):
-    r = subprocess.run([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args],
-                       cwd=d, env=env, capture_output=True, text=True, check=False, timeout=300)
-    assert r.returncode == code, f"reauthor.py exited {r.returncode}: {r.stdout}\n{r.stderr}"
+    with tempfile.TemporaryDirectory(prefix="own tmp ") as private:  # the run's own TMPDIR, with a space: it leaves nothing there, however it ends
+        r = subprocess.run([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], cwd=d, env={**(env or os.environ), "TMPDIR": private},
+                           capture_output=True, text=True, check=False, timeout=300)
+        assert r.returncode == code, f"reauthor.py exited {r.returncode}: {r.stdout}\n{r.stderr}"
+        assert not os.listdir(private), "a run left files in its TMPDIR"
     return r
 
 
@@ -93,7 +95,7 @@ def test_rewrite_identity_rejects_an_unknown_field(_tmp):
     """The field name is interpolated straight into generated callback source,
     so an unvetted value would be an injection point, not just a typo."""
     try:
-        _RA.rewrite_identity("commiter", "A", "a@x", "B", "b@x")
+        _RA.rewrite_identity(None, "commiter", "A", "a@x", "B", "b@x")
     except ValueError as e:
         assert "author" in str(e) and "committer" in str(e), e
         return
@@ -221,7 +223,7 @@ def test_restore_configuration_failure_is_not_silenced(_tmp):
 
 def test_each_identity_pass_matches_and_writes_only_its_own_field(tmp):
     """Each pass matches on its own field; both in one run need per-field
-    sidecars, as _tmp_path is only PID-unique."""
+    sidecars, as they share the run directory."""
     _require_filter_repo()
     bot, github = ("Bot", "bot@example.com"), ("GitHub", "noreply@github.com")
     for i, (committer, args, want) in enumerate((
@@ -301,7 +303,7 @@ def _main_in(d, *args):
         runs.append((sys.stdout.tell(), command))
         return real(command) if found else None
     with mock.patch.multiple(_RA, _run_filter_repo=recording), mock.patch.dict(os.environ, PATH=path), \
-            contextlib.chdir(d):
+            contextlib.chdir(d), _util.planted_links():
         code, out, _err = _util.call_main(_RA.main, ["reauthor", *args])
     return code, out, runs
 
@@ -420,9 +422,7 @@ def test_trailers_are_judged_and_written_as_git_parses_them(tmp):
         _util.repo(d, ["zero", "one", "two"], OLD)
         _out(d, "commit", "-q", "--amend", "--cleanup=verbatim", "-m", shape[0])
         before, missing = _trailers(d, "-1")[0].splitlines(), _util.call_main(_AS.main, ["s", "-C", d, "HEAD~1.."])[0]
-        head = _out(d, "rev-parse", "HEAD")
         _reauthor(d, *args)
-        assert not list(Path(tempfile.gettempdir()).glob(f"coauthor_*_msg_{head}")), "a message sidecar was left"
         want = {"para": shape[0] + f"\n{X}\n", "join": shape[0] + f"{X}\n", None: shape[0]}.get(shape[column], shape[column])
         kept = [t for t in before if column == 1 or not t.lower().startswith("co-authored-by:")]
         got = (_git(d, "log", "-1", "-z", "--format=%B").stdout[:-1], _trailers(d, "-1")[0].splitlines(),
