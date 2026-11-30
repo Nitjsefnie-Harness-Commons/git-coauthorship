@@ -95,16 +95,11 @@ jobs:
         run: python3 .github/scripts/gate_base_freshness.py
 
       - name: Refuse a commit whose scope names a workflow outside the ci type
-        # The action judges origin/main..HEAD, empty on a push to main.
-        uses: Nitjsefnie-Actions/commit-scopes@645ca8f43b00199cebeed7a5d305b4224e902a60 # v1.0.0
-
-      - name: Refuse a pushed commit whose scope names a workflow outside the ci type
-        # The one rule the action lacks: a push to main judges the commits
-        # it adds, before..HEAD, and refuses when there is no previous tip.
-        if: github.event_name == 'push'
-        env:
-          GIT_COAUTHORSHIP_PUSH_BEFORE: ${{ github.event.before }}
-        run: python3 .github/scripts/commit_scopes.py
+        # A push judges before..HEAD; every other event origin/main..HEAD,
+        # since a pull request's synchronize event also sets before.
+        uses: Nitjsefnie-Actions/commit-scopes@8de5cf8631e2cbb0069ebf840918c07ff5f05f74 # v1.1.0
+        with:
+          push-before: ${{ github.event_name == 'push' && github.event.before || '' }}
 
       - name: Install actionlint
         # Downloaded and checksum-verified rather than piped from the
