@@ -349,7 +349,7 @@ def rebase_recent(n, trailer, stop_full=None):
                 "utf-8", "surrogateescape"))
             # git runs exec lines through sh (Git for Windows ships its own);
             # quote the path so spaces in TEMP can't split the command.
-            lines.append("exec git commit --amend --cleanup=verbatim "
+            lines.append("exec git commit --amend --allow-empty --cleanup=verbatim "
                          f'-F "{msg.as_posix()}" && rm -f "{msg.as_posix()}"')
 
     todo = _tmp_path("rebase_todo")
@@ -362,6 +362,15 @@ def rebase_recent(n, trailer, stop_full=None):
                             check=False, env=env)
     if result.returncode != 0:
         print("ERROR: rebase failed. Resolve manually and run `git rebase --continue`.")
+        sys.exit(1)
+    # A commit-msg hook can drop the trailer from an amend git reports as done.
+    after = get_all_trailers()
+    missing = [c for c in subprocess.check_output(
+        ["git", "log", "--format=%H", f"HEAD~{n}..HEAD"], timeout=120).decode().split()
+        if after.get(c) is None]
+    if missing:
+        print(f"ERROR: --recent left {len(missing)} commit(s) without a parsed "
+              f"co-author trailer: {' '.join(c[:7] for c in missing)}")
         sys.exit(1)
 
 
