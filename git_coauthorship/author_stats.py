@@ -59,7 +59,7 @@ else:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _trailers import COAUTHOR
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 # NUL as field separator. Git refuses to commit text containing NUL, so this
 # is guaranteed not to appear inside %H / %an / %ad / %s / %B. Earlier
