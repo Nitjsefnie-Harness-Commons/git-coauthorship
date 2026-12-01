@@ -38,7 +38,7 @@ def with_trailer(message, block, trailer, replace=False):
 
 
 def _parsed_layout(lines):
-    """git parses a block only while trailers * 3 >= other lines."""
+    """git parses a block only while trailers * 3 >= other lines (right for a block git parsed)."""
     trailer, kinds = False, []
     for line in lines:
         if line[:1] not in (" ", "\t"):
