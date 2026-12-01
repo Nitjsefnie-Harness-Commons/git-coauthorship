@@ -308,7 +308,8 @@ def _stash_tip():
 def stash_if_needed():
     """Stash tracked and untracked changes -> whether this run made a stash
     entry. An untracked file the caller redirected this run's output into
-    stays put and keeps receiving it; no stash entry made earlier is popped."""
+    stays put and keeps receiving it (git 2.27.x stashes it anyway); no
+    stash entry made earlier is popped."""
     before = _stash_tip()
     saved = git("stash", "push", "-u", "-m", "reauthor auto-stash", "--", *output_excludes(),
                 stdout=subprocess.PIPE, text=True).stdout
