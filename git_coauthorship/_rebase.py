@@ -61,7 +61,7 @@ def _clashing(n):
 
 def refuse_lost_output(n):
     """Refuse while stdout or stderr is a file the run would move: a tracked
-    one (the auto-stash takes it) or one the last n commits write, even
+    one (auto-stashed) or one the last n commits write, even
     ignored; by device and inode."""
     logs = set()
     for fd in (1, 2):
