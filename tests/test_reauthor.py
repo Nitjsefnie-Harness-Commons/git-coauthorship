@@ -441,15 +441,15 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
     """A merge among the last N first-parent commits, N past the root and a rebase already in progress are refused with everything as it was; N at the root tags every commit."""
     two = [["commit", "-q", "--allow-empty", "-m", "two"]]
     side = [["checkout", "-q", "-b", "side"], ["commit", "-q", "--allow-empty", "-m", "side"], ["checkout", "-q", "main"], *two, ["merge", "-q", "--no-edit", "side"]]
-    clash, lost = "ERROR: --recent 1 would write over untracked path(s): '", "ERROR: this run's output goes to 'f.txt'"  # paths are quoted; a fourth item: the untracked file the output is redirected into, in whose directory the run starts
+    lost = "ERROR: this run's output goes to '"  # paths are quoted; a fourth item: the untracked file the output is redirected into, in whose directory the run starts
     rows = [("2", side, "ERROR: --recent 2 reaches merge commit "), ("4", two, "ERROR: --recent 4 exceeds the 3 commits"),
             ("1", two, "ERROR: a rebase is already in progress"), ("3", two, "Done."), ("0", two, "ERROR: --recent 0: N must be at least 1."), ("-1", two, "ERROR: --recent -1: N"),
-            ("1", [["mv", "f.txt", "g.txt"], ["commit", "-q", "-m", "moved"]], clash + "f.txt", "f.txt"),
-            ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"]], clash + "f.txt/y", "f.txt/y"),
-            ("1", [["read-tree", "--prefix=u/", "HEAD"], ["commit", "-q", "-m", "under"], ["rm", "-rq", "--cached", "u"], ["commit", "-q", "-m", "out"]], clash + "u", "u"),
-            ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"], lambda d: Path(d, ".git", "info", "exclude").write_text("f.txt\n")], lost, "f.txt"),  # ignored, so no clash
+            ("1", [["mv", "f.txt", "g.txt"], ["commit", "-q", "-m", "moved"]], lost + "f.txt", "f.txt"),
+            ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"]], lost + "f.txt/y", "f.txt/y"),
+            ("1", [["read-tree", "--prefix=u/", "HEAD"], ["commit", "-q", "-m", "under"], ["rm", "-rq", "--cached", "u"], ["commit", "-q", "-m", "out"]], lost + "u", "u"),
+            ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"], lambda d: Path(d, ".git", "info", "exclude").write_text("f.txt\n")], lost + "f.txt", "f.txt"),  # ignored
             ("1", [["update-ref", "refs/stash/x", "HEAD"]], "Cannot save the current status", "inside.log"),  # a stash git cannot make
-            ("3", two, "Done.")]  # the last has a change of its own to stash on top of the user's
+            ("3", two, "Done.", "sub/out.log"), ("3", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"]], "Done.", "f.tx[t]")]  # the last two stash their own change: an edit over the user's stash, an untracked f.txt the range deletes
     for i, (n, setup, said, *redirect) in enumerate(rows):
         _util.repo(d := os.path.join(tmp, str(i)), ["zero", "one"], OLD)
         for args in setup:

@@ -32,9 +32,6 @@ def recent_range(n, stop_full, newer):
         _refuse(f"--recent {n} reaches merge commit {merge}; a range holding a merge is refused.")
     if len(chain) < n:
         _refuse(f"--recent {n} exceeds the {len(chain)} commits of the current branch.")
-    clash = _clashing(n)
-    if clash:
-        _refuse(f"--recent {n} would write over untracked path(s): {', '.join(map(repr, clash))}. Move or remove them first.")
     return n
 
 
@@ -48,21 +45,8 @@ def _dirs(path):
     return {"/".join(parts[:i]) for i in range(1, len(parts))}
 
 
-def _clashing(n):
-    """Untracked paths the last n commits write over: one they change, a
-    directory above one, or a file where one has a directory. The checkout
-    refuses these, and moving them aside could take the run's own log."""
-    top = _git("rev-parse", "--show-toplevel")  # whole tree, wherever the run starts
-    touched = _paths(top, "log", "-z", "--no-renames", "--name-only", "--format=", f"--max-count={n}")
-    under = set().union(*map(_dirs, touched))
-    return sorted(u for u in _paths(top, "ls-files", "-z", "--others", "--exclude-standard")
-                  if u in touched or u in under or touched & _dirs(u))
-
-
-def refuse_lost_output(n):
-    """Refuse while stdout or stderr is a file the run would move: a tracked
-    one (auto-stashed) or one the last n commits write, even
-    ignored; by device and inode."""
+def _outputs(paths_at):
+    """-> the paths_at(top) paths stdout or stderr is."""
     logs = set()
     for fd in (1, 2):
         try:
@@ -72,22 +56,40 @@ def refuse_lost_output(n):
         if stat.S_ISREG(st.st_mode):
             logs.add((st.st_dev, st.st_ino))
     if not logs:
-        return
+        return []
     top = _git("rev-parse", "--show-toplevel")
-    paths = _paths(top, "ls-files", "-z")
-    if n:
-        touched = _paths(top, "log", "-z", "--no-renames", "--name-only", "--format=", f"--max-count={n}")
-        walked = {os.path.relpath(os.path.join(root, name), top).replace(os.sep, "/")
-                  for t in touched for root, _, names in os.walk(os.path.join(top, t)) for name in names}
-        paths |= touched | set().union(*map(_dirs, touched)) | walked
-    for path in sorted(paths):
+    found = []
+    for path in sorted(paths_at(top)):
         try:
             st = os.lstat(os.path.join(top, path))
         except OSError:
             continue
         if (st.st_dev, st.st_ino) in logs:
-            _refuse(f"this run's output goes to {path!r}, which the run would move away; "
-                    "send it to a file outside the work tree.")
+            found.append(path)
+    return found
+
+
+def output_excludes():
+    """Pathspecs keeping the run's untracked output files out of the auto-stash."""
+    return [":(top,exclude,literal)" + path for path in _outputs(
+        lambda top: _paths(top, "ls-files", "-z", "--others", "--exclude-standard"))]
+
+
+def refuse_lost_output(n):
+    """Refuse while stdout or stderr is a file the run would move: a tracked
+    one (auto-stashed) or one the last n commits write."""
+    def paths(top):
+        found = _paths(top, "ls-files", "-z")
+        if n:  # even ignored: only a fast-forwarded first pick spares one (--recent 1); --recent 2 deletes it
+            touched = _paths(top, "log", "-z", "--no-renames", "--name-only", "--format=", f"--max-count={n}")
+            walked = {os.path.relpath(os.path.join(root, name), top).replace(os.sep, "/")
+                      for t in touched for root, _, names in os.walk(os.path.join(top, t)) for name in names}
+            found |= touched | set().union(*map(_dirs, touched)) | walked
+        return found
+    lost = _outputs(paths)
+    if lost:
+        _refuse(f"this run's output goes to {lost[0]!r}, which the run would move away; "
+                "send it to a file outside the work tree.")
 
 
 def _git(*args):
