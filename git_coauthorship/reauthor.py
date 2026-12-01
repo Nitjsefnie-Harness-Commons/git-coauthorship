@@ -521,30 +521,40 @@ def filter_repo_with_mapping(run_dir, mapping, stop_full=None, all_refs=False,
         return
     _require_filter_repo("--older / --all")
 
-    # Each new message, written here where git's parse of the old one is at
-    # hand, goes to JSON for the callback to read once.
     texts = messages("--all" if all_refs else "HEAD")
+    for h, trailer in mapping.items():  # a block the message lacks is refused here, before filter-repo
+        with_trailer(*texts[h], trailer, replace)
+    _rewrite_messages(run_dir, {h: [*_block_at(*texts[h]), "with_trailer", trailer, replace]
+                                for h, trailer in mapping.items()}, stop_full, all_refs)
+
+
+def _block_at(message, block):
+    return [message.rfind("\n" + block) + 1 if block else len(message), len(block)]
+
+
+def _rewrite_messages(run_dir, edits, stop_full, all_refs):
+    """Run filter-repo applying `edits[hash]` = [trailer block start, its
+    length, a _trailers function, its other arguments] to each listed
+    message as filter-repo hands it over: its hashes are translated by then,
+    at the same length, so the block is where it was and the rest keeps them."""
     map_path = _tmp_path(run_dir, "map.json")
-    map_path.write_text(json.dumps({
-        h: with_trailer(*texts[h], trailer, replace)
-        for h, trailer in mapping.items()}), encoding="utf-8")
-
-    # Write callback to file (git-filter-repo expects the FUNCTION BODY, not a
-    # def). The sidecar path is embedded as a JSON-encoded literal.
+    map_path.write_text(json.dumps(edits), encoding="utf-8")
+    # git-filter-repo takes the function BODY; paths go in as JSON literals.
     callback_path = _tmp_path(run_dir, "callback.py")
-    callback = (
-        'import json\n'
-        'if "_messages" not in globals():\n'
-        f'    globals()["_messages"] = json.load(open({json.dumps(str(map_path))}, encoding="utf-8"))\n'
-        'message = _messages.get(commit.original_id.decode())\n'
-        'if message is not None:\n'
-        '    commit.message = message.encode("utf-8", "surrogateescape")\n'
-    )
-    callback_path.write_text(callback, encoding="utf-8")
-
-    command = ["git-filter-repo", "--force", *refs_args(stop_full, all_refs)]
-    command += ["--commit-callback", str(callback_path)]
-    _run_filter_repo(command)
+    callback_path.write_text(
+        'import importlib.util, json\n'
+        'if "_edits" not in globals():\n'
+        f'    spec = importlib.util.spec_from_file_location("_coauthor_trailers", {json.dumps(with_trailer.__code__.co_filename)})\n'
+        '    globals()["_trailers"] = importlib.util.module_from_spec(spec)\n'
+        '    spec.loader.exec_module(_trailers)\n'
+        f'    globals()["_edits"] = json.load(open({json.dumps(str(map_path))}, encoding="utf-8"))\n'
+        'edit = _edits.get(commit.original_id.decode())\n'
+        'if edit is not None:\n'
+        '    text = commit.message.decode("utf-8", "surrogateescape")\n'
+        '    text = getattr(_trailers, edit[2])(text, text[edit[0]:edit[0] + edit[1]], *edit[3:])\n'
+        '    commit.message = text.encode("utf-8", "surrogateescape")\n', encoding="utf-8")
+    _run_filter_repo(["git-filter-repo", "--force", *refs_args(stop_full, all_refs),
+                      "--commit-callback", str(callback_path)])
 
 
 def filter_all(run_dir, name, email, stop_full=None, all_refs=False):
@@ -569,28 +579,24 @@ def filter_all(run_dir, name, email, stop_full=None, all_refs=False):
 
 
 def rename_scope(old_name, old_email, new_trailer, all_refs, scope=None):
-    """-> ({hash: [bytes to cut from the message's end, text to put there]}
-    for each commit in scope whose parsed co-author trailers name the old
-    identity, refs the rewrite would touch).
+    """-> ({hash: its _rewrite_messages edit} for each commit in scope whose
+    parsed co-author trailers name the old identity, refs the rewrite would
+    touch).
 
     The rename's blast radius is not its match count: every descendant of a
     rewritten commit is rewritten with it, on every ref in scope. Reporting
     both before acting is what separates 'two commits on my branch' from
     'every branch in a checkout six sessions share'.
     """
-    old = re.compile(re.escape(old_name) + r"[ \t]*<" + re.escape(old_email) + ">",
-                     re.I | re.A)
+    old = re.escape(old_name) + r"[ \t]*<" + re.escape(old_email) + ">"
     try:
         texts = messages("--all" if all_refs else "HEAD")
     except (OSError, subprocess.SubprocessError):
         return None, []
     renames = {}
     for h, (message, block) in texts.items():
-        text = renamed(message, block, old, new_trailer)
-        if text != message and (scope is None or h in scope):
-            was, now = (m.encode("utf-8", "surrogateescape") for m in (message, text))
-            keep = len(os.path.commonprefix([was, now]))
-            renames[h] = [len(was) - keep, now[keep:].decode("utf-8", "surrogateescape")]
+        if (scope is None or h in scope) and renamed(message, block, old, new_trailer) != message:
+            renames[h] = [*_block_at(message, block), "renamed", old, new_trailer]
     return renames, scope_refs(all_refs)
 
 
@@ -608,7 +614,7 @@ def rename_trailer(run_dir, old_name, old_email, new_name, new_email, stop_full=
     considered. It intersects with the --stop-at boundary when both are
     supplied — the effective scope is the intersection of every restriction.
 
-    The new message ends reach the callback as JSON, never as its source."""
+    The edits reach the callback as JSON, never as its source."""
     _require_filter_repo("--rename")
 
     # Combine the optional restrictions into one scope set: None when neither
@@ -640,22 +646,7 @@ def rename_trailer(run_dir, old_name, old_email, new_name, new_email, stop_full=
         print("[rename] --dry-run: stopping before any rewrite.")
         return
 
-    ends_path = _tmp_path(run_dir, "rename.json")
-    ends_path.write_text(json.dumps(renames), encoding="utf-8")
-    # The callback swaps only each message's end, after filter-repo has
-    # translated the hashes in it (same length), so the body keeps them.
-    callback = (
-        'import json\n'
-        'if "_ends" not in globals():\n'
-        f'    globals()["_ends"] = json.load(open({json.dumps(str(ends_path))}, encoding="utf-8"))\n'
-        'end = _ends.get(commit.original_id.decode())\n'
-        'if end is not None:\n'
-        '    commit.message = (commit.message[:len(commit.message) - end[0]]\n'
-        '                      + end[1].encode("utf-8", "surrogateescape"))\n'
-    )
-    command = ["git-filter-repo", "--force", *refs_args(stop_full, all_refs),
-               "--commit-callback", callback]
-    _run_filter_repo(command)
+    _rewrite_messages(run_dir, renames, stop_full, all_refs)
 
 
 def matching_identity_commits(field, old_name, old_email, stop_full=None,

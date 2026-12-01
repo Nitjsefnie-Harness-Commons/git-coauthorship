@@ -227,14 +227,14 @@ TRAILER = "Co-Authored-By: Opus 5 <noreply@anthropic.com>"
 _LOG = "%B%an <%ae>|%cn <%ce>"
 _MODES = {
     "--reauthor": (["--reauthor", *OLD, *NEW], f"{NEW[0]} <{NEW[1]}>|{OLD[0]}",
-                   "--reauthor: {} matching", (3, 5, 2)),
+                   "--reauthor: {} matching", (4, 7, 3)),
     "--recommitter": (["--recommitter", *OLD, *NEW], f"{OLD[1]}>|{NEW[0]}",
-                      "--recommitter: {} matching", (3, 5, 2)),
+                      "--recommitter: {} matching", (4, 7, 3)),
     "--older": (["--older", *NEW], f"By: {NEW[0]}", "Filling {} commits", (2, 2, 1)),
     "--all": (["--all", *NEW], f"By: {NEW[0]}", "", ()),
     "--rename": (["--rename", "Opus 5", "noreply@anthropic.com", "Claude Opus 5",
                   "noreply@anthropic.com"], "By: Claude Opus 5",
-                 "[rename] {} commit(s) carry", (1, 2, 1)),
+                 "[rename] {} commit(s) carry", (2, 4, 2)),
 }
 _REFS = ("feature", "main", "other", "refs/remotes/origin/main")
 
@@ -250,16 +250,16 @@ def _tip(d, ref):
 def _fixture(d):
     """`feature` checked out, `main` and `origin/main` at the base commit,
     `other` in a second worktree; `feature` and `other` each add a TRAILER
-    commit then a gap. Every commit is OLD's."""
+    commit, its `cherry-pick -x` copy, then its revert (a gap). All OLD's."""
     repo, worktree = os.path.join(d, "repo"), os.path.join(d, "wt")
     _util.repo(repo, ["subject"], OLD)
-    for args in (["worktree", "add", "-q", "-b", "other", worktree],
-                 ["checkout", "-q", "-b", "feature"],
+    for args in (["worktree", "add", "-q", "-b", "other", worktree], ["checkout", "-q", "-b", "feature"],
                  ["update-ref", "refs/remotes/origin/main", "main"]):
         _util.git(repo, *args)
     for where, branch in ((repo, "feature"), (worktree, "other")):
-        _util.commit(where, f"{branch} work\n\n{TRAILER}\n\n{TRAILER}", OLD)  # the first is body text
-        _util.commit(where, f"{branch} gap", OLD)
+        work = _util.commit(where, f"{branch} work\n\n{TRAILER}\n\n{TRAILER}", OLD)  # the first is body text
+        _util.commit(where, f"{branch} pick\n\n{TRAILER}\n(cherry picked from commit {work})", OLD)
+        _util.commit(where, f"{branch} gap\n\nThis reverts commit {work}.", OLD)
     return repo
 
 
@@ -317,7 +317,7 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
                 "old objects": kind == 1 or all(
                     _git(d, "cat-file", "-e", before[ref]).returncode == 0 for ref in ("feature", "main")),
                 "rewrite": kind == 2 or wrote in _git(d, "log", f"--format={_LOG}").stdout,
-                "body text": f"work\n\n{TRAILER}\n\n" in _git(d, "log", "--format=%B").stdout,
+                "body text": f"work\n\n{TRAILER}\n\n" in _git(d, "log", "--format=%B").stdout, "hashes named": not _util.stale_hashes(d),
                 "other's own commit": kind != 1 or mode not in ("--all", "--older")
                 or ("By: " in other) == (mode == "--all")})
         failed = [name for name, ok in checks.items() if not ok]
