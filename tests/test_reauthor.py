@@ -50,19 +50,12 @@ def _settings(d):
     return sorted(_out(d, "config", "--get-regexp", r"^(remote|branch)\.").splitlines(), key=lambda x: x.split()[0])
 
 
-def _sign(d):
-    """Replace HEAD with the same commit carrying a gpgsig header."""
-    raw = subprocess.check_output(["git", "-C", d, "cat-file", "commit", "HEAD"], timeout=60)
-    header, _, body = raw.partition(b"\n\n")
-    signed = header + b"\ngpgsig -----BEGIN PGP SIGNATURE-----\n fake-signature\n -----END PGP SIGNATURE-----\n\n" + body
-    commit = subprocess.check_output(["git", "-C", d, "hash-object", "-t", "commit", "-w", "--stdin"], input=signed, timeout=60).decode().strip()
-    _out(d, "update-ref", "refs/heads/main", commit)
-    return commit
-
-
 def _reauthor(d, *args, env=None, code=0, log=None):
-    with tempfile.TemporaryDirectory(prefix="own tmp ") as private:  # the run's own TMPDIR, with a space: it leaves nothing there, however it ends
-        r = _util.capture([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], log, cwd=d, env={**(env or os.environ), "TMPDIR": private}, start_new_session=True)
+    """reauthor.py run in `d`; with `log`, its output goes through that file as a shell's `> log 2>&1` sends it, and r.stdout is what the file holds."""
+    with tempfile.TemporaryDirectory(prefix="own tmp ") as private, open(log or os.devnull, "w", encoding="utf-8") as sink:  # the run's own TMPDIR, with a space: it leaves nothing there, however it ends
+        r = subprocess.run([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], cwd=d, env={**(env or os.environ), "TMPDIR": private}, start_new_session=True, text=True, check=False, timeout=300,
+                           **({"stdout": sink, "stderr": subprocess.STDOUT} if log else {"capture_output": True}))
+        r.stdout = Path(log).read_text(encoding="utf-8") if log else r.stdout
         assert r.returncode == code, f"reauthor.py exited {r.returncode}: {r.stdout}\n{r.stderr}"
         assert not os.listdir(private), "a run left files in its TMPDIR"
     return r
@@ -93,7 +86,7 @@ def test_rewrite_identity_rejects_an_unknown_field(_tmp):
 def test_zero_match_identity_rewrite_preserves_signed_history(tmp):
     d = os.path.join(tmp, "r")
     _util.repo(d, ["subject"], OLD, HUMAN)
-    head = _sign(d)
+    head = _util.sign(d)
 
     out = _reauthor(d, "--reauthor", "Nobody", "nobody@example.invalid", *NEW, env=_util.bare_env()).stdout
 
@@ -106,7 +99,7 @@ def test_stop_at_preserves_a_signed_boundary_object(tmp):
     _require_filter_repo()
     d = os.path.join(tmp, "r")
     _util.repo(d, ["subject"], OLD, HUMAN)
-    boundary = _sign(d)
+    boundary = _util.sign(d)
     boundary_bytes = _out(d, "cat-file", "commit", boundary)
     _util.commit(d, "child", OLD, HUMAN)
 
@@ -433,36 +426,49 @@ def test_recent_tags_empty_commits_and_ends_loudly_when_one_stays_untagged(tmp):
         _util.repo(d := os.path.join(tmp, str(i)), ["zero"], OLD)
         for message in ("one", "two"):
             _out(d, "commit", "-q", "--allow-empty", "-m", message)
-            _out(d, "mv", "-k", "f.txt", "g.txt")  # "two" renames f.txt away; f.txt is then back untracked, and the rebase cannot check "one" out over it
-        Path(d, "f.txt").write_text("zero")
         if hook:
             Path(d, ".git", "hooks", "commit-msg").write_text(f"#!/bin/sh\n{hook}\n")
             os.chmod(Path(d, ".git", "hooks", "commit-msg"), 0o700)
         Path(d, "wip.txt").write_text("wip\n")
         _out(d, "add", "wip.txt")  # staged: a reset after the stash pop would drop it
         before, r = _state(d), _reauthor(d, "--recent", "2", *NEW, code=status, env=_util.bare_env())
-        assert ("Done." in r.stdout.splitlines()) == (not hook) and error in r.stdout and (_state(d) == before if hook else _trailers(d, "-2") == [f"{X}\n"] * 2 and Path(d, "f.txt").is_file()), (hook, r.stdout)
+        assert ("Done." in r.stdout.splitlines()) == (not hook) and error in r.stdout and (_state(d) == before if hook else _trailers(d, "-2") == [f"{X}\n"] * 2), (hook, r.stdout)
 
 
 def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
     """A merge among the last N first-parent commits, N past the root and a rebase already in progress are refused with everything as it was; N at the root tags every commit."""
     two = [["commit", "-q", "--allow-empty", "-m", "two"]]
     side = [["checkout", "-q", "-b", "side"], ["commit", "-q", "--allow-empty", "-m", "side"], ["checkout", "-q", "main"], *two, ["merge", "-q", "--no-edit", "side"]]
+    clash = "ERROR: --recent 1 would write over untracked path(s): "  # a fourth item: the untracked file the output is redirected into, in whose directory the run starts
     rows = [("2", side, "ERROR: --recent 2 reaches merge commit "), ("4", two, "ERROR: --recent 4 exceeds the 3 commits"),
-            ("1", two, "ERROR: a rebase is already in progress"), ("3", two, "Done."), ("0", two, "ERROR: --recent 0: N must be at least 1."), ("-1", two, "ERROR: --recent -1: N"), ("3", two, "Done.")]  # the last has a change of its own to stash on top of the user's
-    for i, (n, setup, said) in enumerate(rows):
+            ("1", two, "ERROR: a rebase is already in progress"), ("3", two, "Done."), ("0", two, "ERROR: --recent 0: N must be at least 1."), ("-1", two, "ERROR: --recent -1: N"),
+            ("1", [["mv", "f.txt", "g.txt"], ["commit", "-q", "-m", "moved"]], clash + "f.txt", "f.txt"),
+            ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"]], clash + "f.txt/y", "f.txt/y"),
+            ("1", [["read-tree", "--prefix=u/", "HEAD"], ["commit", "-q", "-m", "under"], ["rm", "-rq", "--cached", "u"], ["commit", "-q", "-m", "out"]], clash + "u", "u"),
+            ("3", two, "Done.")]  # the last has a change of its own to stash on top of the user's
+    for i, (n, setup, said, *redirect) in enumerate(rows):
         _util.repo(d := os.path.join(tmp, str(i)), ["zero", "one"], OLD)
         for args in setup:
             _out(d, *args)
         if "in progress" in said:
             Path(d, ".git", "rebase-merge").mkdir()
-        Path(d, "wip.txt").write_text("wip\n")
-        _ = Path(d, "f.txt").write_text("mine\n"), _out(d, "stash", "push", "-q")  # the user's own stash, which a run with nothing tracked to stash must leave alone
-        edit = i == len(rows) - 1 and Path(d, "f.txt").write_text("edit\n")
-        before, r = _state(d), _reauthor(d, "--recent", n, *NEW, code=int(said != "Done."), log=Path(d, "inside.log") if said == "Done." else None)  # output redirected into the work tree
-        assert said + _out(d, "rev-parse", "HEAD")[:7] * (setup is side) in r.stdout and (
-            _trailers(d) == [f"{X}\n"] * 3 and _git(d, "stash", "list").stdout == before[2] and "No local" not in r.stdout and ("auto-stash" in r.stdout) == bool(edit) == (Path(d, "f.txt").read_text() == "edit\n")
-            if said == "Done." else _state(d) == before and "auto-stash" not in r.stdout), (n, said, r.stdout)
+        done, edit = said == "Done.", i == len(rows) - 1
+        log = Path(d, *redirect or ["inside.log"]) if redirect or done else None
+        if log:  # exists before the run starts, as a shell makes it
+            log.parent.mkdir(exist_ok=True)
+            log.touch()
+        if done:  # the user's own stash, which a run with nothing tracked to stash must leave alone
+            Path(d, "f.txt").write_text("mine\n")
+            _out(d, "stash", "push", "-q")
+        if edit:
+            Path(d, "f.txt").write_text("edit\n")
+        before, r = _state(d), _reauthor(log.parent if log else d, "--recent", n, *NEW, code=int(not done), log=log)
+        assert said + _out(d, "rev-parse", "HEAD")[:7] * (setup is side) in r.stdout, (n, said, r.stdout)
+        if done:
+            assert _trailers(d) == [f"{X}\n"] * 3 and _git(d, "stash", "list").stdout == before[2] and "No local" not in r.stdout, r.stdout
+            assert ("auto-stash" in r.stdout) == edit == (Path(d, "f.txt").read_text() == "edit\n"), r.stdout  # this run's own stash is made and popped only with a change of its own
+        else:
+            assert _state(d) == before and "auto-stash" not in r.stdout, (n, said, r.stdout)
 
 
 def test_older_anchors_and_inherits_only_trailers_git_parses(tmp):
