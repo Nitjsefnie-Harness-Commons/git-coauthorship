@@ -1,4 +1,5 @@
 """Co-author trailers as git parses them."""
+import os
 import re
 import subprocess
 import tempfile
@@ -25,17 +26,18 @@ def tag_messages():
     ids = [line[4:] for line in subprocess.check_output(
         ["git", "cat-file", "--batch-all-objects", "--batch-check=%(objecttype) %(objectname)"],
         text=True, timeout=300).splitlines() if line.startswith("tag ")]
-    object_format, objects = subprocess.check_output(
-        ["git", "rev-parse", "--show-object-format", "--path-format=absolute", "--git-path", "objects"],
+    *repo_vars, object_format, objects = subprocess.check_output(
+        ["git", "rev-parse", "--local-env-vars", "--show-object-format", "--path-format=absolute", "--git-path", "objects"],
         text=True, timeout=60).splitlines()
+    throwaway_env = {k: v for k, v in os.environ.items() if k not in repo_vars}
     with tempfile.TemporaryDirectory() as refs:  # a ref per object, so for-each-ref parses them as git does
-        subprocess.run(["git", "init", "-q", "--bare", f"--object-format={object_format}", refs], check=True, timeout=60)
+        subprocess.run(["git", "init", "-q", "--bare", f"--object-format={object_format}", refs], check=True, timeout=60, env=throwaway_env)
         Path(refs, "objects", "info", "alternates").write_text(objects + "\n", encoding="utf-8")
         subprocess.run(["git", "-C", refs, "update-ref", "--stdin"], input="".join(f"create refs/t/{i} {i}\n" for i in ids),
-                       text=True, check=True, timeout=300)
+                       text=True, check=True, timeout=300, env=throwaway_env)
         out = subprocess.check_output(
             [*GIT, "-C", refs, "for-each-ref", "--format=%(objectname)%00%(contents)%00%(contents:trailers)%00"],
-            timeout=300)
+            timeout=300, env=throwaway_env)
     tokens = out.decode("utf-8", "surrogateescape").split("\0")
     return {tokens[i].lstrip("\n"): (tokens[i + 1], tokens[i + 2]) for i in range(0, len(tokens) - 3, 3)}
 
