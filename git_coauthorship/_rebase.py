@@ -102,10 +102,21 @@ def _refuse(why):
 
 
 def restore(tip):
-    # Runs before main() pops the auto-stash, so the stash lands on this tree.
-    subprocess.run(["git", "rebase", "--abort"], capture_output=True, check=False, timeout=120)
-    subprocess.run(["git", "reset", "-q", "--hard", tip], check=True, timeout=120)
+    """Put the branch back at tip, or say why not -> whether it is there. It
+    runs before main() pops the auto-stash, so the stash lands on this tree."""
+    try:
+        subprocess.run(["git", "rebase", "--abort"], capture_output=True, check=False, timeout=120)
+        reset = subprocess.run(["git", "reset", "-q", "--hard", tip], capture_output=True, text=True, check=False, timeout=120)
+        why = reset.returncode and (reset.stderr.strip() or f"git reset exited {reset.returncode}")
+        if why and subprocess.run(["git", "cat-file", "-e", tip + "^{commit}"], capture_output=True, check=False, timeout=120).returncode:
+            why = "an earlier --all-refs pass already rewrote every ref and pruned it"
+    except (OSError, subprocess.SubprocessError) as exc:
+        why = str(exc)
+    if why:
+        print(f"ERROR: the branch could not be put back at {tip[:7]}: {why}")
+        return False
     print(f"[rebase] The branch is back at {tip[:7]}.")
+    return True
 
 
 def rebase_recent(n, trailer, trailers, sidecar):

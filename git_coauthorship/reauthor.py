@@ -9,8 +9,10 @@ keeps the original rewrite behavior intact.
            only beside --stop-at, a no-op) up to the root commit. A range
            holding a merge is refused before anything is touched, so no
            commit a merge brought in gets the trailer. A rebase that fails,
-           or that leaves a commit without the trailer, puts the branch back
-           where it was, as does a later pass of the same run that fails.
+           is interrupted or leaves a commit untagged, and a later pass that
+           fails, put the branch back where it was, unless an --all-refs
+           pass already rewrote every ref (an ERROR line says so). Local
+           changes come back either way.
 --older    Fill ALL gaps in the current branch's history. Each gap looks
            backward to the nearest coauthored commit for its author:
              - If that trailer matches --older-inherit REGEX → inherit it
@@ -882,7 +884,7 @@ def _rewrite(args):
     refuse_lost_output(rebase_n)  # before anything moves
 
     run_dir = tempfile.mkdtemp(prefix="coauthor_")  # private to this run; removed in the finally below
-    dirty, tip = False, None  # tip: where --recent found the branch, until every pass after it is done
+    dirty, tip = False, None  # tip: the pre-run tip until the passes finish
     try:
         lease = read_lease() if args.push else None
         dirty = stash_if_needed()
@@ -948,7 +950,7 @@ def _rewrite(args):
 
     finally:
         try:
-            if tip:  # a pass after --recent failed: the branch goes back before the stash lands on it
+            if tip:  # a pass failed: the branch goes back before the pop
                 restore(tip)
             if dirty:
                 pop_stash()
