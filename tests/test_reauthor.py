@@ -63,14 +63,16 @@ def _reauthor(d, *args, env=None, code=0, log=None):
 
 
 def test_a_missing_filter_repo_fails_only_when_ci_requires_it(_tmp):
-    for value, want in (("", _util.Skipped), ("0", _util.Skipped), ("1", AssertionError)):
-        with mock.patch.dict(os.environ, {"GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO": value}), mock.patch.object(shutil, "which", side_effect=["git", None]):
+    """_require_filter_repo (absent) and bare_env (found beside git) skip unless the variable is 1; None removes it."""
+    for value, want, (check, which) in ((v, w, c) for v, w in ((None, _util.Skipped), ("", _util.Skipped), ("0", _util.Skipped), ("1", AssertionError))
+                                        for c in ((_require_filter_repo, {"side_effect": ["git", None]}), (_util.bare_env, {"return_value": "/x/git"}))):
+        with mock.patch.dict(os.environ, {} if value is None else {"GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO": value}, clear=True), mock.patch.object(shutil, "which", **which):
             try:
-                _require_filter_repo()
+                check()
             except (_util.Skipped, AssertionError) as e:
-                assert isinstance(e, want), (value, e)
+                assert isinstance(e, want), (check.__name__, value, e)
                 continue
-            raise AssertionError(value)
+            raise AssertionError((check.__name__, value))
 
 
 def test_rewrite_identity_rejects_an_unknown_field(_tmp):
