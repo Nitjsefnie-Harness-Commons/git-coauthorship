@@ -38,13 +38,13 @@ def with_trailer(message, block, trailer, replace=False):
 
 
 def renamed(message, block, old, new):
-    """`message` with `new` for the `old` match opening each co-author
-    trailer value in `block`."""
+    """`message` with `new` for the match of pattern `old` (ASCII, any case)
+    opening each co-author trailer value in `block`."""
     lines = block.split("\n")
     for i, line in enumerate(lines):
-        value = old.match(trailer[1]) if (trailer := COAUTHOR.match(line)) else None
-        if value:
-            lines[i] = new + value.string[value.end():]
+        value = re.match(old, trailer[1], re.I | re.A) if (trailer := COAUTHOR.match(line)) else None
+        if trailer and value:
+            lines[i] = new + line[trailer.start(1) + value.end():]
     if lines == block.split("\n"):
         return message
     start = message.rfind("\n" + block) + 1

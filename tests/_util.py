@@ -114,6 +114,12 @@ def idents(d):
     return tuple(git(d, "log", "-1", "--format=%an%x00%ae%x00%cn%x00%ce").stdout.strip().split("\x00"))
 
 
+def stale_hashes(d):
+    """Full hashes HEAD's messages name that are not its ancestors: a rewrite left them untranslated."""
+    named = {word.strip("().") for word in git(d, "log", "--format=%B").stdout.split()}
+    return [h for h in named if len(h) == 40 and git(d, "merge-base", "--is-ancestor", h, "HEAD", check=False).returncode]
+
+
 def settings(d):
     """Remote and branch settings by key, each key's values in order."""
     return sorted(git(d, "config", "--get-regexp", r"^(remote|branch)\.").stdout.strip().splitlines(), key=lambda x: x.split()[0])
