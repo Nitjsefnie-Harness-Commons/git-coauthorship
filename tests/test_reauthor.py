@@ -327,9 +327,9 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
 
 
 def test_a_missing_or_broken_filter_repo_prints_its_error_line_in_every_mode(tmp):
-    d, broken = _fixture(os.path.join(tmp, "r")), _util.stub(os.path.join(tmp, "broken"), "exit 1\n")
+    d, paths = _fixture(os.path.join(tmp, "r")), (tmp,) if os.name == "nt" else (tmp, _util.stub(os.path.join(tmp, "broken"), "exit 1\n"))  # the broken one is a POSIX stub
     head = _tip(d, "HEAD")
-    for path, mode, recent in ((p, m, r) for p in (tmp, broken) for m in _MODES for r in ([], ["--recent", "1", *OLD])):
+    for path, mode, recent in ((p, m, r) for p in paths for m in _MODES for r in ([], ["--recent", "1", *OLD])):
         with mock.patch.dict(os.environ, _util.bare_env(path)), contextlib.chdir(d), _util.planted_links():
             code, out, _err = _util.call_main(_RA.main, ["reauthor", *recent, *_MODES[mode][0]])
         assert code == 1 and _tip(d, "HEAD") == head and f"ERROR: git-filter-repo is required for {'--older / --all' if mode in ('--older', '--all') else mode} but is not installed." in out.splitlines(), (path, mode, recent, out)
