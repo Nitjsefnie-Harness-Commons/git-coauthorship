@@ -883,7 +883,8 @@ def _rewrite(args):
               "and --recommitter; none of them was given.")
         sys.exit(1)
 
-    if args.dry_run and not args.rename:
+    if args.dry_run and (not args.rename or args.recent or args.older or args.all
+                         or args.reauthor or args.recommitter):  # a pass it cannot stop would rewrite
         print("ERROR: --dry-run currently scopes --rename only.")
         sys.exit(1)
 

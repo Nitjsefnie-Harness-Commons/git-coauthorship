@@ -347,6 +347,7 @@ def test_runs_that_rewrite_nothing(tmp):
             (["--all-refs", "--recent", "1", *NEW], 1, "ERROR: --all-refs widens --older, --all, --rename, "
              "--reauthor and --recommitter; none of them was given."),
             (["--dry-run", *_MODES["--reauthor"][0]], 1, "ERROR: --dry-run currently scopes --rename only."),
+            (["--dry-run", *rename, "--recent", "1", *NEW], 1, "ERROR: --dry-run currently scopes --rename only."),  # alone: --recent would rewrite first
             (["--dry-run", *rename], 0, "[rename] --dry-run: stopping before any rewrite."),
             (["--dry-run", "--push", *rename], 0, "[push] --dry-run: push skipped."),
             (["--rename", "Nobody", "n@example.com", *NEW], 0, none), (["--recent", "0", *NEW, "--stop-at", "HEAD"], 0, "[stop-at] Nothing to rebase — HEAD is at or before stop boundary."),
