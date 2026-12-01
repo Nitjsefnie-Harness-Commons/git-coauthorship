@@ -16,6 +16,16 @@ def messages(*revs):
             for i in range(0, len(tokens) - 2, 3)}
 
 
+def tag_messages():
+    """tag object -> (message, trailer block)."""
+    out = subprocess.check_output(
+        ["git", "for-each-ref", "--format=%(objecttype)%00%(objectname)%00%(contents)%00%(contents:trailers)%00", "refs/tags"],
+        timeout=300)
+    tokens = out.decode("utf-8", "surrogateescape").split("\0")
+    return {tokens[i + 1]: (tokens[i + 2], tokens[i + 3])
+            for i in range(0, len(tokens) - 4, 4) if tokens[i].lstrip("\n") == "tag"}
+
+
 def with_trailer(message, block, trailer, replace=False):
     """Join `trailer` to `block`, else open a paragraph."""
     if not block:

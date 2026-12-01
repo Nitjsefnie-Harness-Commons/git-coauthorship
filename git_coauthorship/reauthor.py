@@ -143,14 +143,14 @@ if __package__:
     from ._push import push, read_lease
     from ._rebase import output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
     from ._scope import announce_scope, refs_args, scope_lines, scope_refs
-    from ._trailers import COAUTHOR, messages, renamed, with_trailer
+    from ._trailers import COAUTHOR, messages, renamed, tag_messages, with_trailer
 else:  # run as a script or loaded by path: no package to import it from
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _lock import run_lock
     from _push import push, read_lease
     from _rebase import output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
     from _scope import announce_scope, refs_args, scope_lines, scope_refs
-    from _trailers import COAUTHOR, messages, renamed, with_trailer
+    from _trailers import COAUTHOR, messages, renamed, tag_messages, with_trailer
 
 __version__ = "1.2.0"
 
@@ -544,21 +544,24 @@ def _rewrite_messages(run_dir, edits, stop_full, all_refs):
     map_path = _tmp_path(run_dir, "map.json")
     map_path.write_text(json.dumps(edits), encoding="utf-8")
     # git-filter-repo takes the function BODY; paths go in as JSON literals.
-    callback_path = _tmp_path(run_dir, "callback.py")
-    callback_path.write_text(
-        'import importlib.util, json\n'
-        'if "_edits" not in globals():\n'
-        f'    spec = importlib.util.spec_from_file_location("_coauthor_trailers", {json.dumps(with_trailer.__code__.co_filename)})\n'
-        '    globals()["_trailers"] = importlib.util.module_from_spec(spec)\n'
-        '    spec.loader.exec_module(_trailers)\n'
-        f'    globals()["_edits"] = json.load(open({json.dumps(str(map_path))}, encoding="utf-8"))\n'
-        'edit = _edits.get(commit.original_id.decode())\n'
-        'if edit is not None:\n'
-        '    text = commit.message.decode("utf-8", "surrogateescape")\n'
-        '    text = getattr(_trailers, edit[2])(text, text[edit[0]:edit[0] + edit[1]], *edit[3:])\n'
-        '    commit.message = text.encode("utf-8", "surrogateescape")\n', encoding="utf-8")
-    _run_filter_repo(["git-filter-repo", "--force", *refs_args(stop_full, all_refs),
-                      "--commit-callback", str(callback_path)])
+    callbacks = []
+    for kind in ("commit", "tag"):
+        path = _tmp_path(run_dir, f"{kind}_callback.py")
+        path.write_text(
+            f'obj = {kind}\n'
+            'import importlib.util, json\n'
+            'if "_edits" not in globals():\n'
+            f'    spec = importlib.util.spec_from_file_location("_coauthor_trailers", {json.dumps(with_trailer.__code__.co_filename)})\n'
+            '    globals()["_trailers"] = importlib.util.module_from_spec(spec)\n'
+            '    spec.loader.exec_module(_trailers)\n'
+            f'    globals()["_edits"] = json.load(open({json.dumps(str(map_path))}, encoding="utf-8"))\n'
+            'edit = _edits.get((obj.original_id or b"").decode())\n'
+            'if edit is not None:\n'
+            '    text = obj.message.decode("utf-8", "surrogateescape")\n'
+            '    text = getattr(_trailers, edit[2])(text, text[edit[0]:edit[0] + edit[1]], *edit[3:])\n'
+            '    obj.message = text.encode("utf-8", "surrogateescape")\n', encoding="utf-8")
+        callbacks += [f"--{kind}-callback", str(path)]
+    _run_filter_repo(["git-filter-repo", "--force", *refs_args(stop_full, all_refs), *callbacks])
 
 
 def filter_all(run_dir, name, email, stop_full=None, all_refs=False):
@@ -585,7 +588,7 @@ def filter_all(run_dir, name, email, stop_full=None, all_refs=False):
 def rename_scope(old_name, old_email, new_trailer, all_refs, scope=None):
     """-> ({hash: its _rewrite_messages edit} for each commit in scope whose
     parsed co-author trailers name the old identity, refs the rewrite would
-    touch).
+    touch, the same for tag messages under unbounded `all_refs`).
 
     The rename's blast radius is not its match count: every descendant of a
     rewritten commit is rewritten with it, on every ref in scope. Reporting
@@ -595,13 +598,15 @@ def rename_scope(old_name, old_email, new_trailer, all_refs, scope=None):
     old = re.escape(old_name) + r"[ \t]*<" + re.escape(old_email) + ">"
     try:
         texts = messages("--all" if all_refs else "HEAD")
+        tags = tag_messages() if all_refs and scope is None else {}
     except (OSError, subprocess.SubprocessError):
-        return None, []
+        return None, [], {}
     renames = {}
-    for h, (message, block) in texts.items():
+    for h, (message, block) in {**texts, **tags}.items():
         if (scope is None or h in scope) and renamed(message, block, old, new_trailer) != message:
             renames[h] = [*_block_at(message, block), "renamed", old, new_trailer]
-    return renames, scope_refs(all_refs)
+    return ({h: e for h, e in renames.items() if h not in tags}, scope_refs(all_refs),
+            {h: e for h, e in renames.items() if h in tags})
 
 
 def rename_trailer(run_dir, old_name, old_email, new_name, new_email, stop_full=None,
@@ -632,8 +637,8 @@ def rename_trailer(run_dir, old_name, old_email, new_name, new_email, stop_full=
         print("[scope] No commits in the requested range — nothing to do.")
         return
 
-    renames, refs = rename_scope(old_name, old_email, build_trailer(new_name, new_email),
-                                 all_refs and stop_full is None, scope)
+    renames, refs, tags = rename_scope(old_name, old_email, build_trailer(new_name, new_email),
+                                       all_refs and stop_full is None, scope)
     scope_line, untouched = scope_lines("rename", all_refs, refs, stop_full)
     print(scope_line)
     if renames is None:
@@ -650,7 +655,7 @@ def rename_trailer(run_dir, old_name, old_email, new_name, new_email, stop_full=
         print("[rename] --dry-run: stopping before any rewrite.")
         return
 
-    _rewrite_messages(run_dir, renames, stop_full, all_refs)
+    _rewrite_messages(run_dir, {**renames, **tags}, stop_full, all_refs)
 
 
 def matching_identity_commits(field, old_name, old_email, stop_full=None,
