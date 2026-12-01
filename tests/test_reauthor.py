@@ -476,13 +476,13 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
 
 def test_older_anchors_and_inherits_only_trailers_git_parses(tmp):
     """A glued line anchors nothing; a parsed GitHub-cased trailer anchors and
-    is inherited; --between fills interior gaps only."""
+    is inherited; --between fills interior gaps only, not the oldest or newest."""
     _require_filter_repo()
     opus, human = "Co-authored-by: Opus 5 <o@example.invalid>", "Co-Authored-By: Human <h@example.invalid>"
-    _util.repo(tmp, [f"zero\n\n{human}", f"one\n{opus}", f"two\n\n{opus[:-20]}\n {opus[-19:]}", "three", f"four\n\n{human}"], OLD)
+    _util.repo(tmp, ["pre", f"zero\n\n{human}", f"one\n{opus}", f"two\n\n{opus[:-20]}\n {opus[-19:]}", "three", f"four\n\n{human}", "five"], OLD)
     _reauthor(tmp, "--older", *NEW, "--between")
-    assert _trailers(tmp, "--reverse") == [f"{human}\n", f"{X}\n", f"{opus}\n", f"{opus}\n", f"{human}\n"]
-    assert _git(tmp, "log", "-1", "--format=%B", "HEAD~3").stdout == f"one\n{opus}\n\n{X}\n\n"
+    assert _trailers(tmp, "--reverse") == ["", f"{human}\n", f"{X}\n", f"{opus}\n", f"{opus}\n", f"{human}\n", ""]
+    assert _git(tmp, "log", "-1", "--format=%B", "HEAD~4").stdout == f"one\n{opus}\n\n{X}\n\n"
 
 
 def test_recent_with_older_tags_only_the_newest_n(tmp):
