@@ -1,5 +1,5 @@
 # git-filter-repo alone, for every job that runs the suites: the end-to-end
-# rewrite tests skip without it, and tests.yml sets
+# rewrite tests skip without it, and tests.yml and release.yml set
 # GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1 so a leg without it fails instead of
 # skipping. Its own manifest, because requirements-test.txt also pins coverage,
 # which the `suites` legs do not need; requirements-test.txt includes this
