@@ -85,8 +85,7 @@ def test_rewrite_identity_rejects_an_unknown_field(_tmp):
 
 
 def test_zero_match_identity_rewrite_preserves_signed_history(tmp):
-    d = os.path.join(tmp, "r")
-    _util.repo(d, ["subject"], OLD, HUMAN)
+    _util.repo(d := os.path.join(tmp, "r"), ["subject"], OLD, HUMAN)
     head = _util.sign(d)
 
     out = _reauthor(d, "--reauthor", "Nobody", "nobody@example.invalid", *NEW, env=_util.bare_env()).stdout
@@ -98,8 +97,7 @@ def test_zero_match_identity_rewrite_preserves_signed_history(tmp):
 def test_stop_at_preserves_a_signed_boundary_object(tmp):
     """The pass prints its count and signature risk; the boundary keeps its bytes."""
     _require_filter_repo()
-    d = os.path.join(tmp, "r")
-    _util.repo(d, ["subject"], OLD, HUMAN)
+    _util.repo(d := os.path.join(tmp, "r"), ["subject"], OLD, HUMAN)
     boundary = _util.sign(d)
     boundary_bytes = _out(d, "cat-file", "commit", boundary)
     _util.commit(d, "child", OLD, HUMAN)
@@ -212,8 +210,7 @@ def test_each_identity_pass_matches_and_writes_only_its_own_field(tmp):
             (bot, ["--recommitter", *OLD, *NEW], (*OLD, *bot)),
             (bot, ["--recommitter", *bot, *NEW], (*OLD, *NEW)),
             (github, ["--reauthor", *OLD, *NEW, "--recommitter", *github, *NEW], (*NEW, *NEW)))):
-        d = os.path.join(tmp, str(i))
-        _util.repo(d, ["subject"], OLD, committer)
+        _util.repo(d := os.path.join(tmp, str(i)), ["subject"], OLD, committer)
         _reauthor(d, *args)
         assert _idents(d) == want, (args, _idents(d))
 
@@ -404,8 +401,7 @@ def test_trailers_are_judged_and_written_as_git_parses_them(tmp):
         ["--all", *NEW, "--stop-at", "HEAD~1"], 2)] * bool(shutil.which("git-filter-repo"))
     problems = []
     for i, (shape, (args, column)) in enumerate((s, m) for s in _SHAPES for m in modes):
-        d = os.path.join(tmp, str(i))
-        _util.repo(d, ["zero", "one", "two"], OLD)
+        _util.repo(d := os.path.join(tmp, str(i)), ["zero", "one", "two"], OLD)
         _out(d, "commit", "-q", "--amend", "--cleanup=verbatim", "-m", shape[0])
         before, missing = _trailers(d, "-1")[0].splitlines(), _util.call_main(_AS.main, ["s", "-C", d, "HEAD~1.."])[0]
         _reauthor(d, *args)
@@ -492,8 +488,7 @@ def test_recent_with_older_tags_only_the_newest_n(tmp):
     _require_filter_repo()
     recent = "Co-Authored-By: Recent R <r@example.invalid>\n"
     for n in (1, 2, 3):
-        d = os.path.join(tmp, str(n))
-        _util.repo(d, ["a", "b", "c", "d"], OLD)
+        _util.repo(d := os.path.join(tmp, str(n)), ["a", "b", "c", "d"], OLD)
         _reauthor(d, "--recent", str(n), "Recent R", "r@example.invalid", "--older", *NEW)
         assert _trailers(d, "--reverse") == [f"{X}\n"] * (4 - n) + [recent] * n, n
 
