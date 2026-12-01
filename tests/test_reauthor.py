@@ -326,13 +326,12 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
     assert not problems, "\n".join(problems)
 
 
-def test_a_missing_or_broken_filter_repo_prints_its_error_line_in_every_mode(tmp):
+def test_filter_repo_is_needed_only_by_a_pass_that_runs_it(tmp):
     d, paths = _fixture(os.path.join(tmp, "r")), (tmp,) if os.name == "nt" else (tmp, _util.stub(os.path.join(tmp, "broken"), "exit 1\n"))  # the broken one is a POSIX stub
     head, _ = _tip(d, "HEAD"), Path(d, "f.txt").write_text("edit\n")  # popped after any restore
     for path, mode, recent in ((p, m, r) for p in paths for m in _MODES for r in ([], ["--recent", "1", *OLD])):
-        with mock.patch.dict(os.environ, _util.bare_env(path)), contextlib.chdir(d), _util.planted_links():
-            code, out, _err = _util.call_main(_RA.main, ["reauthor", *recent, *_MODES[mode][0]])
-        assert code == 1 and _tip(d, "HEAD") == head and Path(d, "f.txt").read_text() == "edit\n" and f"ERROR: git-filter-repo is required for {'--older / --all' if mode in ('--older', '--all') else mode} but is not installed." in out.splitlines(), (path, mode, recent, out)
+        out = _reauthor(d, *recent, *_MODES[mode][0], code=1, env=_util.bare_env(path)).stdout
+        assert _tip(d, "HEAD") == head and Path(d, "f.txt").read_text() == "edit\n" and f"ERROR: git-filter-repo is required for {'--older / --all' if mode in ('--older', '--all') else mode} but is not installed." in out.splitlines(), (path, mode, recent, out)
     assert _reauthor(d, "--recent", "1", *OLD, "--reauthor", "Nobody", "n@example.invalid", *NEW, env=_util.bare_env()).stdout.endswith("Done.\n") and _trailers(d, "-1") == [f"Co-Authored-By: {OLD[0]} <{OLD[1]}>\n"]  # matches nothing
 
 
@@ -443,7 +442,7 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
     side = [["checkout", "-q", "-b", "side"], ["commit", "-q", "--allow-empty", "-m", "side"], ["checkout", "-q", "main"], *two, ["merge", "-q", "--no-edit", "side"]]
     lost = "ERROR: this run's output goes to '"  # paths are quoted; a fourth item: the untracked file the output is redirected into, in whose directory the run starts
     rows = [("2", side, "ERROR: --recent 2 reaches merge commit "), ("4", two, "ERROR: --recent 4 exceeds the 3 commits"),
-            ("1", two, "ERROR: a rebase is already in progress"), ("3", two, "Done."), ("0", two, "ERROR: --recent 0: N must be at least 1."), ("-1", two, "ERROR: --recent -1: N"),
+            ("1", [*two, lambda d: Path(d, ".git", "rebase-merge").mkdir()], "ERROR: a rebase is already in progress"), ("3", two, "Done."), ("0", two, "ERROR: --recent 0: N must be at least 1."), ("-1", two, "ERROR: --recent -1: N"),
             ("1", [["mv", "f.txt", "g.txt"], ["commit", "-q", "-m", "moved"]], lost + "f.txt", "f.txt"),
             ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"]], lost + "f.txt/y", "f.txt/y"),
             ("1", [["read-tree", "--prefix=u/", "HEAD"], ["commit", "-q", "-m", "under"], ["rm", "-rq", "--cached", "u"], ["commit", "-q", "-m", "out"]], lost + "u", "u"),
@@ -454,8 +453,6 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
         _util.repo(d := os.path.join(tmp, str(i)), ["zero", "one"], OLD)
         for args in setup:
             _ = args(d) if callable(args) else _out(d, *args)
-        if "in progress" in said:
-            Path(d, ".git", "rebase-merge").mkdir()
         done, edit = said == "Done.", i > 7
         log = Path(d, *redirect or ["inside.log"]) if redirect or done else None
         if log:  # exists before the run starts, as a shell makes it
