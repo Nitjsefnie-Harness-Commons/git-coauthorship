@@ -150,7 +150,7 @@ else:  # run as a script or loaded by path: no package to import it from
     from _scope import announce_scope, refs_args, scope_lines, scope_refs
     from _trailers import COAUTHOR, messages, with_trailer
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 
 def run(cmd, *, timeout=120, **kwargs):
