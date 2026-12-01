@@ -94,6 +94,7 @@
 # ─── git_coauthorship ───
 !/git_coauthorship/
 !/git_coauthorship/__init__.py
+!/git_coauthorship/_lock.py
 !/git_coauthorship/_push.py
 !/git_coauthorship/_rebase.py
 !/git_coauthorship/_scope.py
