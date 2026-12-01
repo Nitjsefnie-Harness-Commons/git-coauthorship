@@ -341,7 +341,7 @@ def test_runs_that_rewrite_nothing(tmp):
     head, other, rename, none = _tip(d, "HEAD"), _tip(d, "other"), _MODES["--rename"][0], "[rename] Nothing to rename — not running filter-repo."
     for args in (["init", "--bare", "-q", remote], ["remote", "add", "origin", remote], ["push", "-q", "origin", "main:feature"], ["update-ref", "-d", "refs/remotes/origin/feature"]):
         _util.git(d, *args)  # the remote holds a `feature` this clone never fetched
-    Path(d, "f.txt").write_text("edit\n")  # the runs that get past their preflight stash it and pop it before their directory goes
+    Path(d, "f.txt").write_text("edit\n")  # stashed, then popped
     for args, code, line in (
             (["--all-refs", "--recent", "1", *NEW], 1, "ERROR: --all-refs widens --older, --all, --rename, "
              "--reauthor and --recommitter; none of them was given."),
@@ -434,14 +434,14 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
     """A merge among the last N first-parent commits, N past the root and a rebase already in progress are refused with everything as it was; N at the root tags every commit."""
     two = [["commit", "-q", "--allow-empty", "-m", "two"]]
     side = [["checkout", "-q", "-b", "side"], ["commit", "-q", "--allow-empty", "-m", "side"], ["checkout", "-q", "main"], *two, ["merge", "-q", "--no-edit", "side"]]
-    clash = "ERROR: --recent 1 would write over untracked path(s): '"  # each path quoted, so a newline in one cannot split the line; a fourth item: the untracked file the output is redirected into, in whose directory the run starts
+    clash = "ERROR: --recent 1 would write over untracked path(s): '"  # paths are quoted; a fourth item: the untracked file the output is redirected into, in whose directory the run starts
     rows = [("2", side, "ERROR: --recent 2 reaches merge commit "), ("4", two, "ERROR: --recent 4 exceeds the 3 commits"),
             ("1", two, "ERROR: a rebase is already in progress"), ("3", two, "Done."), ("0", two, "ERROR: --recent 0: N must be at least 1."), ("-1", two, "ERROR: --recent -1: N"),
             ("1", [["mv", "f.txt", "g.txt"], ["commit", "-q", "-m", "moved"]], clash + "f.txt", "f.txt"),
             ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"]], clash + "f.txt/y", "f.txt/y"),
             ("1", [["read-tree", "--prefix=u/", "HEAD"], ["commit", "-q", "-m", "under"], ["rm", "-rq", "--cached", "u"], ["commit", "-q", "-m", "out"]], clash + "u", "u"),
-            ("1", [["update-ref", "refs/stash/x", "HEAD"]], "Cannot save the current status", "inside.log"),  # a stash git cannot make: its own message reaches the log
-            ("3", two, "Done.")]  # the last three rows have a change of its own to stash on top of the user's
+            ("1", [["update-ref", "refs/stash/x", "HEAD"]], "Cannot save the current status", "inside.log"),  # a stash git cannot make
+            ("3", two, "Done.")]  # the last has a change of its own to stash on top of the user's
     for i, (n, setup, said, *redirect) in enumerate(rows):
         _util.repo(d := os.path.join(tmp, str(i)), ["zero", "one"], OLD)
         for args in setup:
@@ -464,7 +464,7 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
             assert _trailers(d) == [f"{X}\n"] * 3 and _git(d, "stash", "list").stdout == before[2] and "No local" not in r.stdout, r.stdout
             assert ("auto-stash" in r.stdout) == edit == (Path(d, "f.txt").read_text() == "edit\n"), r.stdout  # this run's own stash is made and popped only with a change of its own
         else:
-            assert _state(d) == before and "Saved working directory" not in r.stdout, (n, said, r.stdout)  # git's own "Saved ..." line: a failed stash's error quotes "auto-stash"
+            assert _state(d) == before and "Saved working directory" not in r.stdout, (n, said, r.stdout)  # not "auto-stash": a failed stash's error quotes it
 
 
 def test_older_anchors_and_inherits_only_trailers_git_parses(tmp):
@@ -479,7 +479,7 @@ def test_older_anchors_and_inherits_only_trailers_git_parses(tmp):
 
 
 def test_recent_with_older_tags_only_the_newest_n(tmp):
-    """--older fills every commit outside the newest N with its own trailer; with --between, only the gap above b's anchor (the recent block anchors its newer side), never the oldest."""
+    """--older fills every commit outside the newest N with its own trailer; --between spares the oldest."""
     _require_filter_repo()
     recent, anchor = "Co-Authored-By: Recent R <r@example.invalid>\n", "Co-Authored-By: Anchor A <a@example.invalid>\n"
     for n, between in ((1, 0), (2, 0), (3, 0), (1, 1), (2, 1), (3, 1)):
