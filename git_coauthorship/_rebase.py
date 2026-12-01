@@ -48,11 +48,10 @@ def _dirs(path):
 
 
 def _clashing(n):
-    """The untracked paths the last n commits write over: a path they change,
-    a directory on the way to one, or a file where one of them has a directory.
-    The checkout would refuse these, and moving them aside would take a file a
-    caller may be redirecting this run's output into."""
-    top = _git("rev-parse", "--show-toplevel")  # whole-tree paths, wherever the run starts
+    """Untracked paths the last n commits write over: one they change, a
+    directory above one, or a file where one has a directory. The checkout
+    refuses these, and moving them aside could take the run's own log."""
+    top = _git("rev-parse", "--show-toplevel")  # whole tree, wherever the run starts
     touched = _paths(top, "log", "-z", "--no-renames", "--name-only", "--format=", f"--max-count={n}")
     under = set().union(*map(_dirs, touched))
     return sorted(u for u in _paths(top, "ls-files", "-z", "--others", "--exclude-standard")
