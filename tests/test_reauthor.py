@@ -333,6 +333,8 @@ def test_filter_repo_is_needed_only_by_a_pass_that_runs_it(tmp):
         out = _reauthor(d, *recent, *_MODES[mode][0], code=1, env=_util.bare_env(path)).stdout
         assert _tip(d, "HEAD") == head and Path(d, "f.txt").read_text() == "edit\n" and f"ERROR: git-filter-repo is required for {'--older / --all' if mode in ('--older', '--all') else mode} but is not installed." in out.splitlines(), (path, mode, recent, out)
     assert _reauthor(d, "--recent", "1", *OLD, "--reauthor", "Nobody", "n@example.invalid", *NEW, env=_util.bare_env()).stdout.endswith("Done.\n") and _trailers(d, "-1") == [f"Co-Authored-By: {OLD[0]} <{OLD[1]}>\n"]  # matches nothing
+    if (tip := _tip(d, "HEAD")) and shutil.which("git-filter-repo") and os.name != "nt":  # an --all-refs pass rewrote every ref, then the next one fails
+        assert "Traceback" not in (r := _reauthor(d, "--recent", "1", *OLD, "--all-refs", *_MODES["--reauthor"][0], *_MODES["--recommitter"][0], code=1, env=_util.bare_env(_util.stub(os.path.join(tmp, "once"), f'[ "$1" = --help ] || [ ! -e "$0.ran" ] || exit 3\n[ "$1" = --help ] || : > "$0.ran"\nexec "{shutil.which("git-filter-repo")}" "$@"\n')))).stdout + r.stderr and f"ERROR: the branch could not be put back at {tip[:7]}: an earlier --all-refs pass already rewrote every ref and pruned it" in r.stdout.splitlines() and Path(d, "f.txt").read_text() == "edit\n" and not _git(d, "stash", "list").stdout, r.stdout
 
 
 def test_runs_that_rewrite_nothing(tmp):
