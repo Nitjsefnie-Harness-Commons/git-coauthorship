@@ -6,7 +6,6 @@ Stdlib only and OS-agnostic: these suites run on Linux, macOS and Windows in
 CI, and a POSIX-only assumption here would be a platform failure reported as a
 test failure.
 """
-import concurrent.futures as futures
 import contextlib
 import importlib.util
 import io
@@ -17,6 +16,7 @@ import sys
 import tempfile
 import threading
 import traceback
+from concurrent import futures
 from pathlib import Path
 from unittest import mock
 
