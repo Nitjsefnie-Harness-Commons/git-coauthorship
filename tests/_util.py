@@ -6,6 +6,7 @@ Stdlib only and OS-agnostic: these suites run on Linux, macOS and Windows in
 CI, and a POSIX-only assumption here would be a platform failure reported as a
 test failure.
 """
+import concurrent.futures as futures
 import contextlib
 import importlib.util
 import io
@@ -14,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import traceback
 from pathlib import Path
 from unittest import mock
@@ -107,6 +109,33 @@ def sign(d):
     return commit
 
 
+def idents(d):
+    """-> (author_name, author_email, committer_name, committer_email) of HEAD."""
+    return tuple(git(d, "log", "-1", "--format=%an%x00%ae%x00%cn%x00%ce").stdout.strip().split("\x00"))
+
+
+def settings(d):
+    """Remote and branch settings by key, each key's values in order."""
+    return sorted(git(d, "config", "--get-regexp", r"^(remote|branch)\.").stdout.strip().splitlines(), key=lambda x: x.split()[0])
+
+
+def lock_refusals():
+    """Two threads take reauthor's run lock at once, each held at its create until both are there -> how many were refused: one if the create is atomic."""
+    run_lock, real, meet, out = load(os.path.join(SCRIPTS, "_lock.py")).run_lock, os.open, threading.Barrier(2, timeout=10), io.StringIO()
+
+    def enter(_):
+        try:
+            with run_lock():
+                meet.wait()  # held until the other has been refused
+        except SystemExit:
+            meet.wait()
+    with tempfile.TemporaryDirectory() as d, contextlib.chdir(d), contextlib.redirect_stdout(out):
+        repo(d, ["x"], ("A", "a@example.invalid"))  # the lock's create is the only os.open in a thread
+        with mock.patch.object(os, "open", side_effect=lambda *a: (meet.wait(), real(*a))[1]), futures.ThreadPoolExecutor(2) as pool:
+            list(pool.map(enter, range(2)))
+    return out.getvalue().count("another reauthor run")
+
+
 def bare_env(*first):
     """The environment with PATH = the `first` directories, then those of git
     and the shell tools a reauthor run launches: git-filter-repo is on it only
@@ -128,9 +157,10 @@ def planted_links():
     links = [] if os.name == "nt" else [f"coauthor_{os.getpid()}_{n}" for n in names]  # a Windows link needs privileges
     real, old_dir = shutil.rmtree, f"coauthor_{os.getpid()}"  # old_dir: a predictable run directory, left by an earlier run
 
-    def rmtree(path, *args):  # the run directory, seen just before it goes
+    def rmtree(path, *args, **kwargs):  # the run directory, seen just before it goes
         assert os.name == "nt" or os.stat(path).st_mode & 0o77 == 0, "the run directory is not private"
-        real(path, *args)
+        assert not git(".", "stash", "list").stdout, "the run directory went before the auto-stash was popped"
+        real(path, *args, **kwargs)
     with tempfile.TemporaryDirectory() as private, mock.patch.object(tempfile, "tempdir", private), mock.patch.object(shutil, "rmtree", rmtree):
         victim = Path(private, "victim")
         victim.write_text("keep", encoding="utf-8")
