@@ -7,8 +7,9 @@ name: tests
 # reason these moved into a public wheel.
 #
 # The tools are stdlib-only on purpose, so the suites exercise the checkout
-# directly. The one install is git-filter-repo; GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1 makes a
-# leg without it fail rather than skip the rewrite tests.
+# directly. The one install in the `suites` job is git-filter-repo;
+# GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1 makes a leg without it fail rather
+# than skip the rewrite tests.
 
 on:
   push:
