@@ -264,8 +264,8 @@ def _fixture(d):
 
 
 def _main_in(d, *args):
-    """main() in `d` -> (exit status, stdout, [(stdout length, argv)] per
-    filter-repo pass); without git-filter-repo passes are only recorded."""
+    """main() in `d`, under exported GIT_* paths and a sha256 default, -> (exit status, stdout,
+    [(stdout length, argv)] per filter-repo pass); without git-filter-repo passes are only recorded."""
     found, runs, real = shutil.which("git-filter-repo"), [], _RA.__dict__["_run_filter_repo"]
     path = os.environ["PATH"] if found else _util.stub(os.path.join(d, os.pardir, "bin"), "exit 0\n") + os.pathsep + os.environ["PATH"]
 
@@ -273,7 +273,7 @@ def _main_in(d, *args):
         runs.append((sys.stdout.tell(), command))
         assert (lock := Path(d, ".git", "reauthor.lock")).read_text(encoding="utf-8") == str(os.getpid()) and (os.name == "nt" or lock.stat().st_mode & 0o777 == 0o600), "a pass ran without this run's owner-only lock"
         return real(command) if found else None
-    with mock.patch.multiple(_RA, _run_filter_repo=recording), mock.patch.dict(os.environ, PATH=path), \
+    with mock.patch.multiple(_RA, _run_filter_repo=recording), mock.patch.dict(os.environ, PATH=path, GIT_DIR=os.path.join(d, ".git"), GIT_OBJECT_DIRECTORY=os.path.join(d, ".git", "objects"), GIT_DEFAULT_HASH="sha256"), \
             contextlib.chdir(d), _util.planted_links():
         code, out, _err = _util.call_main(_RA.main, ["reauthor", *args])
     return code, out, runs
@@ -318,7 +318,7 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
                     _git(d, "cat-file", "-e", before[ref]).returncode == 0 for ref in ("feature", "main")),
                 "rewrite": kind == 2 or wrote in _git(d, "log", f"--format={_LOG}").stdout,
                 "body text": f"work\n\n{TRAILER}\n\n" in _git(d, "log", "--format=%B").stdout, "hashes named": not _util.stale_hashes(d),
-                "tag messages": _git(d, "for-each-ref", "--format=%(contents)", "refs/tags").stdout + _git(d, "cat-file", "tag", _git(d, "cat-file", "tag", "refs/tags/v1").stdout.split()[1]).stdout.partition("\n\n")[2] + "\n" == f"release\n\nquotes {TRAILER} here\n\n{TRAILER.replace('Opus', 'Claude Opus') if (mode, kind) == ('--rename', 1) else TRAILER}\n\n" * (2 + (kind == 1)),  # x's copy lands under refs/tags/refs/custom/x; then y's message
+                "tag messages": _git(d, "for-each-ref", "--format=%(contents)", "refs/tags").stdout + _git(d, "cat-file", "tag", *_git(d, "cat-file", "tag", "refs/tags/v1").stdout.split()[1:2]).stdout.partition("\n\n")[2] + "\n" == f"release\n\nquotes {TRAILER} here\n\n{TRAILER.replace('Opus', 'Claude Opus') if (mode, kind) == ('--rename', 1) else TRAILER}\n\n" * (2 + (kind == 1)),  # x's copy lands under refs/tags/refs/custom/x; then y's message
                 "other's own commit": kind != 1 or mode not in ("--all", "--older")
                 or ("By: " in other) == (mode == "--all")})
         failed = [name for name, ok in checks.items() if not ok]
