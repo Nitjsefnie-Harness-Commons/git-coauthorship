@@ -277,12 +277,11 @@ def _main_in(d, *args):
     """main() in `d` -> (exit status, stdout, [(stdout length, argv)] per
     filter-repo pass); without git-filter-repo passes are only recorded."""
     found, runs, real = shutil.which("git-filter-repo"), [], _RA.__dict__["_run_filter_repo"]
-    path = os.environ["PATH"]
-    path = path if found else _util.stub(os.path.join(d, os.pardir, "bin"), "exit 0\n") + os.pathsep + path
+    path = os.environ["PATH"] if found else _util.stub(os.path.join(d, os.pardir, "bin"), "exit 0\n") + os.pathsep + os.environ["PATH"]
 
     def recording(command):
         runs.append((sys.stdout.tell(), command))
-        assert Path(d, ".git", "reauthor.lock").read_text(encoding="utf-8") == str(os.getpid()), "a pass ran without this run's lock"
+        assert (lock := Path(d, ".git", "reauthor.lock")).read_text(encoding="utf-8") == str(os.getpid()) and (os.name == "nt" or lock.stat().st_mode & 0o777 == 0o600), "a pass ran without this run's owner-only lock"
         return real(command) if found else None
     with mock.patch.multiple(_RA, _run_filter_repo=recording), mock.patch.dict(os.environ, PATH=path), \
             contextlib.chdir(d), _util.planted_links():
@@ -363,9 +362,10 @@ def test_runs_that_rewrite_nothing(tmp):
         status, out, runs = _main_in(d, *args)
         assert (status, runs, _tip(d, "HEAD"), _tip(remote, "feature")) == (code, [], head, _tip(d, "main")) \
             and line in out.splitlines(), (args, out)
-    (lock := Path(d, ".git", "reauthor.lock")).write_text("4242", encoding="utf-8")  # a run still going, or one killed before its cleanup
-    out = _reauthor(wt := os.path.join(tmp, "wt"), *_MODES["--reauthor"][0], "--stop-at", "missing", code=1).stdout  # another worktree; refused before --stop-at is read
-    assert _tip(wt, "HEAD") == other and out.splitlines() == [f"ERROR: another reauthor run (PID 4242) holds {lock}; no history was changed.", f"Wait for it to finish. If that process is gone, delete {lock} and run again."], out
+    for plant, pid in ((Path.write_text, "4242"), (lambda lock, _: (lock.unlink(), lock.mkdir()), "unknown")):  # a run still going (or killed before its cleanup), then a lock with no PID to read, as when its holder releases it between this run's create and its read
+        plant(lock := Path(d, ".git", "reauthor.lock"), pid)
+        r = _reauthor(wt := os.path.join(tmp, "wt"), *_MODES["--reauthor"][0], "--stop-at", "missing", code=1)  # another worktree; refused before --stop-at is read
+        assert _tip(wt, "HEAD") == other and not r.stderr and r.stdout.splitlines() == [f"ERROR: another reauthor run (PID {pid}) holds {lock}; no history was changed.", f"Wait for it to finish. If that process is gone, delete {lock} and run again."], (r.stdout, r.stderr)
     with contextlib.chdir(tmp):
         assert _RA.rename_scope("A", "a@x", False) == (None, [])
 

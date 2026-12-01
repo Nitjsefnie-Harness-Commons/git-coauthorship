@@ -13,10 +13,12 @@ def run_lock():
                                      timeout=120).decode().strip()
     lock = Path(common, "reauthor.lock")
     try:
-        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError:
-        pid = lock.read_text(encoding="utf-8").strip()
-        print(f"ERROR: another reauthor run (PID {pid}) holds {lock}; no history was changed.\n"
+        pid = ""
+        with contextlib.suppress(OSError):  # its holder may have released it since
+            pid = lock.read_text(encoding="utf-8").strip()
+        print(f"ERROR: another reauthor run (PID {pid or 'unknown'}) holds {lock}; no history was changed.\n"
               f"Wait for it to finish. If that process is gone, delete {lock} and run again.")
         sys.exit(1)
     try:
