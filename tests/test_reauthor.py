@@ -30,11 +30,6 @@ def _out(d, *args, env=None):
     return _util.git(d, *args, env=env).stdout.strip()
 
 
-def _idents(d):
-    """-> (author_name, author_email, committer_name, committer_email)."""
-    return tuple(_out(d, "log", "-1", "--format=%an%x00%ae%x00%cn%x00%ce").split("\x00"))
-
-
 def _tracked(tmp):
     """-> (repository whose `main` tracks `origin`, the bare remote)."""
     d, remote = os.path.join(tmp, "r"), os.path.join(tmp, "remote.git")
@@ -45,16 +40,11 @@ def _tracked(tmp):
     return d, remote
 
 
-def _settings(d):
-    """Remote and branch settings by key, each key's values in order."""
-    return sorted(_out(d, "config", "--get-regexp", r"^(remote|branch)\.").splitlines(), key=lambda x: x.split()[0])
-
-
 def _reauthor(d, *args, env=None, code=0, log=None):
     """reauthor.py run in `d`; with `log`, its output goes through that file as a shell's `> log 2>&1` sends it, and r.stdout is what the file holds."""
     held = (lock := Path(_out(d, "rev-parse", "--path-format=absolute", "--git-common-dir"), "reauthor.lock")).exists()
     with tempfile.TemporaryDirectory(prefix="own tmp ") as private, open(log or os.devnull, "w", encoding="utf-8") as sink:  # the run's own TMPDIR, with a space: it leaves nothing there, however it ends
-        r = subprocess.run([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], cwd=d, env={**(env or os.environ), "TMPDIR": private}, start_new_session=True, text=True, check=False, timeout=300,
+        r = subprocess.run([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], cwd=d, env={**(env or os.environ), "TMPDIR": private}, start_new_session=code < 0, text=True, check=False, timeout=300,
                            **({"stdout": sink, "stderr": subprocess.STDOUT} if log else {"capture_output": True}))
         r.stdout = Path(log).read_text(encoding="utf-8") if log else r.stdout
         assert r.returncode == code, f"reauthor.py exited {r.returncode}: {r.stdout}\n{r.stderr}"
@@ -62,17 +52,17 @@ def _reauthor(d, *args, env=None, code=0, log=None):
     return r
 
 
-def test_a_missing_filter_repo_fails_only_when_ci_requires_it(_tmp):
+def test_a_filter_repo_missing_or_beside_git_fails_only_when_ci_requires_it(_tmp):
     """_require_filter_repo (absent) and bare_env (found beside git) skip unless the variable is 1; None removes it."""
-    for value, want, (check, which) in ((v, w, c) for v, w in ((None, _util.Skipped), ("", _util.Skipped), ("0", _util.Skipped), ("1", AssertionError))
-                                        for c in ((_require_filter_repo, {"side_effect": ["git", None]}), (_util.bare_env, {"return_value": "/x/git"}))):
-        with mock.patch.dict(os.environ, {} if value is None else {"GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO": value}, clear=True), mock.patch.object(shutil, "which", **which):
-            try:
-                check()
-            except (_util.Skipped, AssertionError) as e:
-                assert isinstance(e, want), (check.__name__, value, e)
-                continue
-            raise AssertionError((check.__name__, value))
+    for value, want in ((None, _util.Skipped), ("", _util.Skipped), ("0", _util.Skipped), ("1", AssertionError)):
+        for check, which in ((_require_filter_repo, {"side_effect": ["git", None]}), (_util.bare_env, {"return_value": "/x/git"})):
+            with mock.patch.dict(os.environ, {} if value is None else {"GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO": value}, clear=True), mock.patch.object(shutil, "which", **which):
+                try:
+                    check()
+                except (_util.Skipped, AssertionError) as e:
+                    assert isinstance(e, want), (check.__name__, value, e)
+                    continue
+                raise AssertionError((check.__name__, value))
 
 
 def test_rewrite_identity_rejects_an_unknown_field(_tmp):
@@ -112,7 +102,7 @@ def test_stop_at_preserves_a_signed_boundary_object(tmp):
         assert line in out, out
     after = _out(d, "cat-file", "commit", boundary)
     assert after == boundary_bytes and "gpgsig " in after
-    assert _out(d, "rev-parse", "HEAD^") == boundary and _idents(d)[:2] == NEW
+    assert _out(d, "rev-parse", "HEAD^") == boundary and _util.idents(d)[:2] == NEW
 
 
 def test_identity_rewrite_restores_current_branch_upstream(tmp):
@@ -122,11 +112,11 @@ def test_identity_rewrite_restores_current_branch_upstream(tmp):
     _out(tmp, "init", "--bare", "-q", push_remote)
     _out(d, "remote", "set-url", "--push", "origin", push_remote)
     _out(d, "config", "--add", "remote.origin.fetch", "+refs/pull/*:refs/remotes/origin/pull/*")
-    before = _settings(d)
+    before = _util.settings(d)
 
     _reauthor(d, "--reauthor", *OLD, *NEW)
 
-    assert _settings(d) == before
+    assert _util.settings(d) == before
     _out(d, "push", "--force")
     assert _out(push_remote, "rev-parse", "refs/heads/main") == _out(d, "rev-parse", "HEAD")
 
@@ -214,7 +204,7 @@ def test_each_identity_pass_matches_and_writes_only_its_own_field(tmp):
             (github, ["--reauthor", *OLD, *NEW, "--recommitter", *github, *NEW], (*NEW, *NEW)))):
         _util.repo(d := os.path.join(tmp, str(i)), ["subject"], OLD, committer)
         _reauthor(d, *args)
-        assert _idents(d) == want, (args, _idents(d))
+        assert _util.idents(d) == want, (args, _util.idents(d))
 
 
 def test_older_inherit_pattern_is_configurable(_tmp):
@@ -351,6 +341,7 @@ def test_runs_that_rewrite_nothing(tmp):
     head, other, rename, none = _tip(d, "HEAD"), _tip(d, "other"), _MODES["--rename"][0], "[rename] Nothing to rename — not running filter-repo."
     for args in (["init", "--bare", "-q", remote], ["remote", "add", "origin", remote], ["push", "-q", "origin", "main:feature"], ["update-ref", "-d", "refs/remotes/origin/feature"]):
         _util.git(d, *args)  # the remote holds a `feature` this clone never fetched
+    Path(d, "f.txt").write_text("edit\n")  # the runs that get past their preflight stash it and pop it before their directory goes
     for args, code, line in (
             (["--all-refs", "--recent", "1", *NEW], 1, "ERROR: --all-refs widens --older, --all, --rename, "
              "--reauthor and --recommitter; none of them was given."),
@@ -366,6 +357,7 @@ def test_runs_that_rewrite_nothing(tmp):
         plant(lock := Path(d, ".git", "reauthor.lock"), pid)
         r = _reauthor(wt := os.path.join(tmp, "wt"), *_MODES["--reauthor"][0], "--stop-at", "missing", code=1)  # another worktree; refused before --stop-at is read
         assert _tip(wt, "HEAD") == other and not r.stderr and r.stdout.splitlines() == [f"ERROR: another reauthor run (PID {pid}) holds {lock}; no history was changed.", f"Wait for it to finish. If that process is gone, delete {lock} and run again."], (r.stdout, r.stderr)
+    assert _util.lock_refusals() == 1, "two runs taking the lock at once were not told apart: one in, one refused"
     with contextlib.chdir(tmp):
         assert _RA.rename_scope("A", "a@x", False) == (None, [])
 
@@ -448,14 +440,15 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
             ("1", [["mv", "f.txt", "g.txt"], ["commit", "-q", "-m", "moved"]], clash + "f.txt", "f.txt"),
             ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"]], clash + "f.txt/y", "f.txt/y"),
             ("1", [["read-tree", "--prefix=u/", "HEAD"], ["commit", "-q", "-m", "under"], ["rm", "-rq", "--cached", "u"], ["commit", "-q", "-m", "out"]], clash + "u", "u"),
-            ("3", two, "Done.")]  # the last has a change of its own to stash on top of the user's
+            ("1", [["update-ref", "refs/stash/x", "HEAD"]], "Cannot save the current status", "inside.log"),  # a stash git cannot make: its own message reaches the log
+            ("3", two, "Done.")]  # the last three rows have a change of its own to stash on top of the user's
     for i, (n, setup, said, *redirect) in enumerate(rows):
         _util.repo(d := os.path.join(tmp, str(i)), ["zero", "one"], OLD)
         for args in setup:
             _out(d, *args)
         if "in progress" in said:
             Path(d, ".git", "rebase-merge").mkdir()
-        done, edit = said == "Done.", i == len(rows) - 1
+        done, edit = said == "Done.", i > 7
         log = Path(d, *redirect or ["inside.log"]) if redirect or done else None
         if log:  # exists before the run starts, as a shell makes it
             log.parent.mkdir(exist_ok=True)
@@ -471,7 +464,7 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
             assert _trailers(d) == [f"{X}\n"] * 3 and _git(d, "stash", "list").stdout == before[2] and "No local" not in r.stdout, r.stdout
             assert ("auto-stash" in r.stdout) == edit == (Path(d, "f.txt").read_text() == "edit\n"), r.stdout  # this run's own stash is made and popped only with a change of its own
         else:
-            assert _state(d) == before and "auto-stash" not in r.stdout, (n, said, r.stdout)
+            assert _state(d) == before and "Saved working directory" not in r.stdout, (n, said, r.stdout)  # git's own "Saved ..." line: a failed stash's error quotes "auto-stash"
 
 
 def test_older_anchors_and_inherits_only_trailers_git_parses(tmp):
@@ -486,13 +479,13 @@ def test_older_anchors_and_inherits_only_trailers_git_parses(tmp):
 
 
 def test_recent_with_older_tags_only_the_newest_n(tmp):
-    """--older fills every commit outside the newest N with its own trailer."""
+    """--older fills every commit outside the newest N with its own trailer; with --between, only the gap above b's anchor (the recent block anchors its newer side), never the oldest."""
     _require_filter_repo()
-    recent = "Co-Authored-By: Recent R <r@example.invalid>\n"
-    for n in (1, 2, 3):
-        _util.repo(d := os.path.join(tmp, str(n)), ["a", "b", "c", "d"], OLD)
-        _reauthor(d, "--recent", str(n), "Recent R", "r@example.invalid", "--older", *NEW)
-        assert _trailers(d, "--reverse") == [f"{X}\n"] * (4 - n) + [recent] * n, n
+    recent, anchor = "Co-Authored-By: Recent R <r@example.invalid>\n", "Co-Authored-By: Anchor A <a@example.invalid>\n"
+    for n, between in ((1, 0), (2, 0), (3, 0), (1, 1), (2, 1), (3, 1)):
+        _util.repo(d := os.path.join(tmp, f"{n}{between}"), ["a", f"b\n\n{anchor}", "c", "d"], OLD)
+        _reauthor(d, "--recent", str(n), "Recent R", "r@example.invalid", "--older", *NEW, *["--between"] * between)
+        assert _trailers(d, "--reverse") == ["" if between else f"{X}\n", anchor, f"{X}\n" if n == 1 else recent, recent], (n, between)
 
 
 def test_build_mapping_tags_the_newest_n_of_a_newest_first_list(_tmp):
