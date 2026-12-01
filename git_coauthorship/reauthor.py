@@ -141,14 +141,14 @@ if __package__:
     from ._push import push, read_lease
     from ._rebase import rebase_recent, recent_range
     from ._scope import announce_scope, refs_args, scope_lines, scope_refs
-    from ._trailers import COAUTHOR, messages, with_trailer
+    from ._trailers import COAUTHOR, messages, renamed, with_trailer
 else:  # run as a script or loaded by path: no package to import it from
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _lock import run_lock
     from _push import push, read_lease
     from _rebase import rebase_recent, recent_range
     from _scope import announce_scope, refs_args, scope_lines, scope_refs
-    from _trailers import COAUTHOR, messages, with_trailer
+    from _trailers import COAUTHOR, messages, renamed, with_trailer
 
 __version__ = "1.2.0"
 
@@ -568,39 +568,37 @@ def filter_all(run_dir, name, email, stop_full=None, all_refs=False):
     filter_repo_with_mapping(run_dir, mapping, stop_full=stop_full, replace=True)
 
 
-def rename_scope(old_name, old_email, all_refs, scope=None):
-    """-> (matching commit count, refs the rewrite would touch).
+def rename_scope(old_name, old_email, new_trailer, all_refs, scope=None):
+    """-> ({hash: [bytes to cut from the message's end, text to put there]}
+    for each commit in scope whose parsed co-author trailers name the old
+    identity, refs the rewrite would touch).
 
     The rename's blast radius is not its match count: every descendant of a
     rewritten commit is rewritten with it, on every ref in scope. Reporting
     both before acting is what separates 'two commits on my branch' from
     'every branch in a checkout six sessions share'.
     """
-    pattern = re.compile(
-        rb"(?i)co-authored-by:[ \t]*" + re.escape(old_name.encode())
-        + rb"[ \t]*<" + re.escape(old_email.encode()) + rb">")
-    walk = ["git", "log", "-z", "--format=%H%x00%B"]
-    walk += ["--all"] if all_refs else ["HEAD"]
+    old = re.compile(re.escape(old_name) + r"[ \t]*<" + re.escape(old_email) + ">",
+                     re.I | re.A)
     try:
-        out = subprocess.check_output(
-            walk, timeout=120, stderr=subprocess.DEVNULL)
+        texts = messages("--all" if all_refs else "HEAD")
     except (OSError, subprocess.SubprocessError):
         return None, []
-    tokens = out.split(b"\x00")
-    matches = 0
-    for i in range(0, len(tokens) - 1, 2):
-        commit = tokens[i].decode("ascii", "replace").strip()
-        if scope is not None and commit not in scope:
-            continue
-        if pattern.search(tokens[i + 1]):
-            matches += 1
-    return matches, scope_refs(all_refs)
+    renames = {}
+    for h, (message, block) in texts.items():
+        text = renamed(message, block, old, new_trailer)
+        if text != message and (scope is None or h in scope):
+            was, now = (m.encode("utf-8", "surrogateescape") for m in (message, text))
+            keep = len(os.path.commonprefix([was, now]))
+            renames[h] = [len(was) - keep, now[keep:].decode("utf-8", "surrogateescape")]
+    return renames, scope_refs(all_refs)
 
 
 def rename_trailer(run_dir, old_name, old_email, new_name, new_email, stop_full=None,
                    restrict=None, all_refs=False, dry_run=False):
-    """Rewrite every `Co-Authored-By: <old_name> <<old_email>>` trailer to the
-    new name/email. Case-insensitive on the trailer key. Commits without the
+    """Rewrite every `Co-Authored-By: <old_name> <<old_email>>` trailer git
+    parses in a commit's trailer block (key in any case) to the new
+    name/email; body text quoting one stays. Commits without the
     old trailer keep their message, but every descendant of a rewritten commit
     is rewritten with it — so this is scoped to the current branch unless
     `all_refs` asks for the whole repository, and it prints that scope before
@@ -611,80 +609,55 @@ def rename_trailer(run_dir, old_name, old_email, new_name, new_email, stop_full=
     considered. It intersects with the --stop-at boundary when both are
     supplied — the effective scope is the intersection of every restriction.
 
-    Values are passed to the git-filter-repo callback via a JSON sidecar
+    The new message ends reach the git-filter-repo callback via a JSON sidecar
     (not string-interpolated into the callback source) so names containing
     quotes or regex metacharacters can't break the generated code."""
     _require_filter_repo("--rename")
 
-    cfg = {
-        "old_name": old_name,
-        "old_email": old_email,
-        "new_name": new_name,
-        "new_email": new_email,
-    }
-
-    # Combine the optional restrictions into one scope set. scope is None when
-    # neither --stop-at nor a date window applies (rename across all history,
-    # via the fast message-callback path); otherwise it is the intersection.
+    # Combine the optional restrictions into one scope set: None when neither
+    # --stop-at nor a date window applies, otherwise their intersection.
     scope = None
     if stop_full is not None:
         scope = set(commits_after_stop(stop_full) or [])
     if restrict is not None:
         scope = restrict if scope is None else (scope & restrict)
-    if scope is not None:
-        if not scope:
-            print("[scope] No commits in the requested range — nothing to do.")
-            return
-        cfg["newer"] = list(scope)
+    if scope is not None and not scope:
+        print("[scope] No commits in the requested range — nothing to do.")
+        return
 
-    matches, refs = rename_scope(old_name, old_email,
+    renames, refs = rename_scope(old_name, old_email, build_trailer(new_name, new_email),
                                  all_refs and stop_full is None, scope)
     scope_line, untouched = scope_lines("rename", all_refs, refs, stop_full)
     print(scope_line)
-    if matches is None:
-        print("[rename] could not count matching commits; git did not answer.")
-    else:
-        print(f"[rename] {matches} commit(s) carry the old trailer; every "
-              "descendant of one is rewritten with it.")
-        if not matches:
-            print("[rename] Nothing to rename — not running filter-repo.")
-            return
+    if renames is None:
+        print("ERROR: could not read the commits to rename; git did not answer.")
+        sys.exit(1)
+    print(f"[rename] {len(renames)} commit(s) carry the old trailer; every "
+          "descendant of one is rewritten with it.")
+    if not renames:
+        print("[rename] Nothing to rename — not running filter-repo.")
+        return
     if untouched:
         print(untouched)
     if dry_run:
         print("[rename] --dry-run: stopping before any rewrite.")
         return
 
-    cfg_path = _tmp_path(run_dir, "rename.json")
-    cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
-
-    # Shared callback prologue: build the old-trailer regex + new-trailer bytes.
-    # `[ \t]*` (not `\s*`) keeps the match on one line — `\s` would let it
-    # bleed across the trailer block.
-    build = (
-        'import json, re\n'
-        f'cfg = json.load(open({json.dumps(str(cfg_path))}, encoding="utf-8"))\n'
-        '_pat = re.compile(rb"(?i)co-authored-by:[ \\t]*"'
-        ' + re.escape(cfg["old_name"].encode())'
-        ' + rb"[ \\t]*<" + re.escape(cfg["old_email"].encode()) + rb">")\n'
-        '_new = ("Co-Authored-By: " + cfg["new_name"]'
-        ' + " <" + cfg["new_email"] + ">").encode()\n'
+    ends_path = _tmp_path(run_dir, "rename.json")
+    ends_path.write_text(json.dumps(renames), encoding="utf-8")
+    # The callback swaps only each message's end, after filter-repo has
+    # translated the hashes in it (same length), so the body keeps them.
+    callback = (
+        'import json\n'
+        'if "_ends" not in globals():\n'
+        f'    globals()["_ends"] = json.load(open({json.dumps(str(ends_path))}, encoding="utf-8"))\n'
+        'end = _ends.get(commit.original_id.decode())\n'
+        'if end is not None:\n'
+        '    commit.message = (commit.message[:len(commit.message) - end[0]]\n'
+        '                      + end[1].encode("utf-8", "surrogateescape"))\n'
     )
-
-    if scope is None:
-        callback = build + 'return _pat.sub(_new, message)\n'
-        flag = "--message-callback"
-    else:
-        callback = (
-            build
-            + '_newer = set(cfg["newer"])\n'
-            'if commit.original_id.decode() in _newer:\n'
-            '    commit.message = _pat.sub(_new, commit.message)\n'
-        )
-        flag = "--commit-callback"
-
     command = ["git-filter-repo", "--force", *refs_args(stop_full, all_refs),
-               flag, callback]
+               "--commit-callback", callback]
     _run_filter_repo(command)
 
 
