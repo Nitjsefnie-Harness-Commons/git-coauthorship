@@ -258,7 +258,7 @@ def _fixture(d):
                  ["update-ref", "refs/remotes/origin/main", "main"]):
         _util.git(repo, *args)
     for where, branch in ((repo, "feature"), (worktree, "other")):
-        _util.commit(where, f"{branch} work\n\n{TRAILER}", OLD)
+        _util.commit(where, f"{branch} work\n\n{TRAILER}\n\n{TRAILER}", OLD)  # the first copy is body text, not a trailer
         _util.commit(where, f"{branch} gap", OLD)
     return repo
 
@@ -317,6 +317,7 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
                 "old objects": kind == 1 or all(
                     _git(d, "cat-file", "-e", before[ref]).returncode == 0 for ref in ("feature", "main")),
                 "rewrite": kind == 2 or wrote in _git(d, "log", f"--format={_LOG}").stdout,
+                "body text": f"work\n\n{TRAILER}\n\n" in _git(d, "log", "--format=%B").stdout,
                 "other's own commit": kind != 1 or mode not in ("--all", "--older")
                 or ("By: " in other) == (mode == "--all")})
         failed = [name for name, ok in checks.items() if not ok]
@@ -363,7 +364,7 @@ def test_runs_that_rewrite_nothing(tmp):
     assert (status, runs, out.splitlines()) == (1, [], [f"ERROR: cannot create {lock}: Permission denied; no history was changed."]), out
     assert _util.lock_refusals() == 1, "two runs taking the lock at once were not told apart: one in, one refused"
     with contextlib.chdir(tmp):
-        assert _RA.rename_scope("A", "a@x", False) == (None, [])
+        assert _RA.rename_scope("A", "a@x", X, False) == (None, [])
 
 
 X, SOB = f"Co-Authored-By: {NEW[0]} <{NEW[1]}>", "Signed-off-by: Dev <dev@example.invalid>"

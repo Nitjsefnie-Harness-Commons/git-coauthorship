@@ -37,6 +37,22 @@ def with_trailer(message, block, trailer, replace=False):
             + message[start + len(block):])
 
 
+def renamed(message, block, old, new):
+    """`message` with each co-author trailer in `block` whose value starts
+    with a match of `old` starting with `new` instead; body text stays."""
+    lines = block.split("\n")
+    for i, line in enumerate(lines):
+        value = (trailer := COAUTHOR.match(line)) and old.match(trailer.group(1))
+        if value:
+            lines[i] = new + trailer.group(1)[value.end():]
+    if lines == block.split("\n"):
+        return message
+    start = message.rfind("\n" + block) + 1
+    if not start:
+        raise ValueError(f"trailer block not in the message: {block!r}")
+    return message[:start] + "\n".join(lines) + message[start + len(block):]
+
+
 def _parsed_layout(lines):
     """git parses a block only while trailers * 3 >= other lines (right for a block git parsed)."""
     trailer, kinds = False, []
