@@ -596,9 +596,8 @@ def rename_scope(old_name, old_email, new_trailer, all_refs, scope=None):
 
 def rename_trailer(run_dir, old_name, old_email, new_name, new_email, stop_full=None,
                    restrict=None, all_refs=False, dry_run=False):
-    """Rewrite every `Co-Authored-By: <old_name> <<old_email>>` trailer git
-    parses in a commit's trailer block (key in any case) to the new
-    name/email; body text quoting one stays. Commits without the
+    """Rewrite every co-author trailer git parses as `<old_name>
+    <<old_email>>` to the new name/email; body text stays. Commits without the
     old trailer keep their message, but every descendant of a rewritten commit
     is rewritten with it — so this is scoped to the current branch unless
     `all_refs` asks for the whole repository, and it prints that scope before
@@ -609,9 +608,7 @@ def rename_trailer(run_dir, old_name, old_email, new_name, new_email, stop_full=
     considered. It intersects with the --stop-at boundary when both are
     supplied — the effective scope is the intersection of every restriction.
 
-    The new message ends reach the git-filter-repo callback via a JSON sidecar
-    (not string-interpolated into the callback source) so names containing
-    quotes or regex metacharacters can't break the generated code."""
+    The new message ends reach the callback as JSON, never as its source."""
     _require_filter_repo("--rename")
 
     # Combine the optional restrictions into one scope set: None when neither
@@ -896,7 +893,7 @@ def _rewrite(args):
         _require_filter_repo(needs)
     recent_n = int(args.recent[0]) if args.recent else 0
     rebase_n = recent_range(recent_n, stop_full, commits_after_stop(stop_full) or []) if args.recent else 0
-    refuse_lost_output(rebase_n)  # every mode stashes; a refusal now still reaches the log
+    refuse_lost_output(rebase_n)  # before anything moves
 
     run_dir = tempfile.mkdtemp(prefix="coauthor_")  # private to this run; removed in the finally below
     dirty = False
