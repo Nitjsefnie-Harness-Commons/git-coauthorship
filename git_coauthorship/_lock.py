@@ -1,4 +1,4 @@
-"""One reauthor run at a time per repository."""
+"""One run at a time per repository."""
 import contextlib
 import os
 import subprocess
@@ -8,7 +8,7 @@ from pathlib import Path
 
 @contextlib.contextmanager
 def run_lock():
-    """Hold the lock every worktree of the repository shares."""
+    """Hold the lock all worktrees of a repository share."""
     common = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
                                      timeout=120).decode().strip()
     lock = Path(common, "reauthor.lock")
