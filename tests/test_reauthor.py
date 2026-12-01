@@ -254,7 +254,7 @@ def _fixture(d):
     repo, worktree = os.path.join(d, "repo"), os.path.join(d, "wt")
     _util.repo(repo, ["subject"], OLD)
     for args in (["worktree", "add", "-q", "-b", "other", worktree], ["checkout", "-q", "-b", "feature"],
-                 ["update-ref", "refs/remotes/origin/main", "main"], *[["tag", "-a", t, "-m", f"release\n\nquotes {TRAILER} here\n\n{TRAILER}"] for t in ("v1", "x")], ["update-ref", "refs/custom/x", "refs/tags/x"], ["tag", "-d", "x"]):  # x: a tag only refs/custom/x reaches
+                 ["update-ref", "refs/remotes/origin/main", "main"], *[["tag", "-a", t, "-m", f"release\n\nquotes {TRAILER} here\n\n{TRAILER}", *on] for t, on in (("y", []), ("v1", ["y"]), ("x", []))], ["update-ref", "refs/custom/x", "refs/tags/x"], ["tag", "-d", "x", "y"]):  # x: a tag only refs/custom/x reaches; y: one only v1 reaches
         _util.git(repo, *args)
     for where, branch in ((repo, "feature"), (worktree, "other")):
         work = _util.commit(where, f"{branch} work\n\n{TRAILER}\n\n{TRAILER}", OLD)  # the first is body text
@@ -318,7 +318,7 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
                     _git(d, "cat-file", "-e", before[ref]).returncode == 0 for ref in ("feature", "main")),
                 "rewrite": kind == 2 or wrote in _git(d, "log", f"--format={_LOG}").stdout,
                 "body text": f"work\n\n{TRAILER}\n\n" in _git(d, "log", "--format=%B").stdout, "hashes named": not _util.stale_hashes(d),
-                "tag messages": _git(d, "for-each-ref", "--format=%(contents)", "refs/tags").stdout == f"release\n\nquotes {TRAILER} here\n\n{TRAILER.replace('Opus', 'Claude Opus') if (mode, kind) == ('--rename', 1) else TRAILER}\n\n" * (1 + (kind == 1)),  # filter-repo files x's copy under refs/tags/refs/custom/x
+                "tag messages": _git(d, "for-each-ref", "--format=%(contents)", "refs/tags").stdout + _git(d, "cat-file", "tag", _git(d, "cat-file", "tag", "refs/tags/v1").stdout.split()[1]).stdout.partition("\n\n")[2] + "\n" == f"release\n\nquotes {TRAILER} here\n\n{TRAILER.replace('Opus', 'Claude Opus') if (mode, kind) == ('--rename', 1) else TRAILER}\n\n" * (2 + (kind == 1)),  # x's copy lands under refs/tags/refs/custom/x; then y's message
                 "other's own commit": kind != 1 or mode not in ("--all", "--older")
                 or ("By: " in other) == (mode == "--all")})
         failed = [name for name, ok in checks.items() if not ok]

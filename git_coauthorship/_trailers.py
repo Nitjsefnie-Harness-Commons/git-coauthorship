@@ -1,6 +1,8 @@
 """Co-author trailers as git parses them."""
 import re
 import subprocess
+import tempfile
+from pathlib import Path
 
 COAUTHOR = re.compile(r"^co-authored-by[ \t]*:[ \t]*(.*\S|)", re.I | re.M | re.A)
 _KEY = re.compile(r"[A-Za-z0-9-]+[ \t]*:", re.A)
@@ -19,13 +21,22 @@ def messages(*revs):
 
 
 def tag_messages():
-    """tag object -> (message, trailer block)."""
-    out = subprocess.check_output(
-        [*GIT, "for-each-ref", "--format=%(objecttype)%00%(objectname)%00%(contents)%00%(contents:trailers)%00"],
-        timeout=300)
+    """tag object -> (message, trailer block), for every tag object, one under another too."""
+    ids = [line[4:] for line in subprocess.check_output(
+        ["git", "cat-file", "--batch-all-objects", "--batch-check=%(objecttype) %(objectname)"],
+        text=True, timeout=300).splitlines() if line.startswith("tag ")]
+    objects = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-path", "objects"],
+                                      text=True, timeout=60).strip()
+    with tempfile.TemporaryDirectory() as refs:  # a ref per object, so for-each-ref parses them as git does
+        subprocess.run(["git", "init", "-q", "--bare", refs], check=True, timeout=60)
+        Path(refs, "objects", "info", "alternates").write_text(objects + "\n", encoding="utf-8")
+        subprocess.run(["git", "-C", refs, "update-ref", "--stdin"], input="".join(f"create refs/t/{i} {i}\n" for i in ids),
+                       text=True, check=True, timeout=300)
+        out = subprocess.check_output(
+            [*GIT, "-C", refs, "for-each-ref", "--format=%(objectname)%00%(contents)%00%(contents:trailers)%00"],
+            timeout=300)
     tokens = out.decode("utf-8", "surrogateescape").split("\0")
-    return {tokens[i + 1]: (tokens[i + 2], tokens[i + 3])
-            for i in range(0, len(tokens) - 4, 4) if tokens[i].lstrip("\n") == "tag"}
+    return {tokens[i].lstrip("\n"): (tokens[i + 1], tokens[i + 2]) for i in range(0, len(tokens) - 3, 3)}
 
 
 def with_trailer(message, block, trailer, replace=False):
