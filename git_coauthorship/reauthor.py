@@ -590,10 +590,12 @@ def tag_messages():
     ids = [line[4:] for line in subprocess.check_output(
         ["git", "cat-file", "--batch-all-objects", "--batch-check=%(objecttype) %(objectname)"],
         text=True, timeout=300).splitlines() if line.startswith("tag ")]
-    *repo_vars, object_format, objects = subprocess.check_output(
-        ["git", "rev-parse", "--local-env-vars", "--show-object-format", "--path-format=absolute", "--git-path", "objects"],
+    object_format, objects = subprocess.check_output(
+        ["git", "rev-parse", "--show-object-format", "--path-format=absolute", "--git-path", "objects"],
         text=True, timeout=60).splitlines()
-    throwaway_env = {k: v for k, v in os.environ.items() if k not in repo_vars}
+    # drop what locates this repository; its objects stay reachable through the alternates file
+    throwaway_env = {k: v for k, v in os.environ.items() if k not in (
+        "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY", "GIT_REPLACE_REF_BASE")}
     with tempfile.TemporaryDirectory() as refs:  # a ref per object, for git's own parse
         git = [*GIT, "-c", f"core.hooksPath={os.devnull}", f"--git-dir={refs}"]
         subprocess.run([*git, "init", "-q", "--bare", "--template=", f"--object-format={object_format}"], check=True, timeout=60, env=throwaway_env)
