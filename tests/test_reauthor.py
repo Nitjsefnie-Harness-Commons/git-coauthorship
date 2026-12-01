@@ -455,7 +455,7 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
             _ = args(d) if callable(args) else _out(d, *args)
         if "in progress" in said:
             Path(d, ".git", "rebase-merge").mkdir()
-        done, edit = said == "Done.", i > 9
+        done, edit = said == "Done.", i > 7
         log = Path(d, *redirect or ["inside.log"]) if redirect or done else None
         if log:  # exists before the run starts, as a shell makes it
             log.parent.mkdir(exist_ok=True)
