@@ -1,5 +1,6 @@
 """The --recent rebase."""
 import os
+import stat
 import subprocess
 import sys
 
@@ -56,6 +57,37 @@ def _clashing(n):
     under = set().union(*map(_dirs, touched))
     return sorted(u for u in _paths(top, "ls-files", "-z", "--others", "--exclude-standard")
                   if u in touched or u in under or touched & _dirs(u))
+
+
+def refuse_lost_output(n):
+    """Refuse while stdout or stderr is a file this run would move away: a
+    tracked one, which the auto-stash takes once the output dirties it, or one
+    the last n commits write over, ignored or not. Told apart by identity
+    (device and inode), as a file has no name an open stream can report."""
+    logs = set()
+    for fd in (1, 2):
+        try:
+            st = os.fstat(fd)
+        except OSError:  # a closed stream reaches no file
+            continue
+        if stat.S_ISREG(st.st_mode):
+            logs.add((st.st_dev, st.st_ino))
+    if not logs:
+        return
+    top = _git("rev-parse", "--show-toplevel")
+    paths = _paths(top, "ls-files", "-z")
+    if n:
+        touched = _paths(top, "log", "-z", "--no-renames", "--name-only", "--format=", f"--max-count={n}")
+        paths |= touched | set().union(*map(_dirs, touched)) | {os.path.relpath(os.path.join(root, name), top).replace(os.sep, "/")
+                            for t in touched for root, _, names in os.walk(os.path.join(top, t)) for name in names}
+    for path in sorted(paths):
+        try:
+            st = os.lstat(os.path.join(top, path))
+        except OSError:
+            continue
+        if (st.st_dev, st.st_ino) in logs:
+            _refuse(f"this run's output goes to {path!r}, which the run would move away; "
+                    "send it to a file outside the work tree.")
 
 
 def _git(*args):

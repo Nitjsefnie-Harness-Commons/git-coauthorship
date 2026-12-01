@@ -354,6 +354,8 @@ def test_runs_that_rewrite_nothing(tmp):
         status, out, runs = _main_in(d, *args)
         assert (status, runs, _tip(d, "HEAD"), _tip(remote, "feature")) == (code, [], head, _tip(d, "main")) \
             and line in out.splitlines(), (args, out)
+    r = _reauthor(d, *_MODES["--reauthor"][0], code=1, log=Path(d, "f.txt"))  # tracked: the auto-stash would take it
+    assert r.stdout.startswith("ERROR: this run's output goes to 'f.txt'") and _tip(d, "HEAD") == head, r.stdout
     for plant, pid in ((Path.write_text, "4242"), (lambda lock, _: lock.write_text("", encoding="utf-8"), "unknown"),  # a run still going (or killed before its cleanup), one killed before it wrote its PID,
                        *[(lambda lock, _: (lock.unlink(), lock.symlink_to("gone")), "unknown")] * (os.name != "nt")):  # and one that released it between this run's create and its read (a Windows link needs privileges)
         plant(lock := Path(d, ".git", "reauthor.lock"), pid)
@@ -439,25 +441,27 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
     """A merge among the last N first-parent commits, N past the root and a rebase already in progress are refused with everything as it was; N at the root tags every commit."""
     two = [["commit", "-q", "--allow-empty", "-m", "two"]]
     side = [["checkout", "-q", "-b", "side"], ["commit", "-q", "--allow-empty", "-m", "side"], ["checkout", "-q", "main"], *two, ["merge", "-q", "--no-edit", "side"]]
-    clash = "ERROR: --recent 1 would write over untracked path(s): '"  # paths are quoted; a fourth item: the untracked file the output is redirected into, in whose directory the run starts
+    clash, lost = "ERROR: --recent 1 would write over untracked path(s): '", "ERROR: this run's output goes to 'f.txt'"  # paths are quoted; a fourth item: the untracked file the output is redirected into, in whose directory the run starts
     rows = [("2", side, "ERROR: --recent 2 reaches merge commit "), ("4", two, "ERROR: --recent 4 exceeds the 3 commits"),
             ("1", two, "ERROR: a rebase is already in progress"), ("3", two, "Done."), ("0", two, "ERROR: --recent 0: N must be at least 1."), ("-1", two, "ERROR: --recent -1: N"),
             ("1", [["mv", "f.txt", "g.txt"], ["commit", "-q", "-m", "moved"]], clash + "f.txt", "f.txt"),
             ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"]], clash + "f.txt/y", "f.txt/y"),
             ("1", [["read-tree", "--prefix=u/", "HEAD"], ["commit", "-q", "-m", "under"], ["rm", "-rq", "--cached", "u"], ["commit", "-q", "-m", "out"]], clash + "u", "u"),
+            ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"], lambda d: Path(d, ".git", "info", "exclude").write_text("f.txt\n")], lost, "f.txt"),  # ignored, so no clash
+            ("1", two, lost, "f.txt"),  # tracked: the auto-stash would take it, as in every mode
             ("1", [["update-ref", "refs/stash/x", "HEAD"]], "Cannot save the current status", "inside.log"),  # a stash git cannot make
             ("3", two, "Done.")]  # the last has a change of its own to stash on top of the user's
     for i, (n, setup, said, *redirect) in enumerate(rows):
         _util.repo(d := os.path.join(tmp, str(i)), ["zero", "one"], OLD)
         for args in setup:
-            _out(d, *args)
+            _ = args(d) if callable(args) else _out(d, *args)
         if "in progress" in said:
             Path(d, ".git", "rebase-merge").mkdir()
-        done, edit = said == "Done.", i > 7
+        done, edit = said == "Done.", i > 9
         log = Path(d, *redirect or ["inside.log"]) if redirect or done else None
         if log:  # exists before the run starts, as a shell makes it
             log.parent.mkdir(exist_ok=True)
-            log.touch()
+            log.write_text("")
         if done:  # the user's own stash, which a run with nothing tracked to stash must leave alone
             Path(d, "f.txt").write_text("mine\n")
             _out(d, "stash", "push", "-q")
