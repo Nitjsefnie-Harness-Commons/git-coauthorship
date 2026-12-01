@@ -54,10 +54,10 @@ import subprocess
 import sys
 
 if __package__:
-    from ._trailers import COAUTHOR
+    from ._trailers import COAUTHOR, GIT
 else:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from _trailers import COAUTHOR
+    from _trailers import COAUTHOR, GIT
 
 __version__ = "1.1.0"
 
@@ -88,7 +88,7 @@ def git_log_records(repo, revrange):
     # %x00 emits a literal NUL between fields; -z emits a literal NUL between
     # commits. Six fields per commit → six NULs per commit in the stream.
     fmt = "%H%x00%an%x00%ae%x00%ad%x00%s%x00%(trailers:only,unfold)"
-    cmd = ["git"]
+    cmd = [*GIT]
     if repo:
         cmd += ["-C", repo]
     cmd += ["log", "-z", f"--format={fmt}", "--date=short"]

@@ -143,14 +143,14 @@ if __package__:
     from ._push import push, read_lease
     from ._rebase import output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
     from ._scope import announce_scope, refs_args, scope_lines, scope_refs
-    from ._trailers import COAUTHOR, messages, renamed, tag_messages, with_trailer
+    from ._trailers import COAUTHOR, GIT, messages, renamed, tag_messages, with_trailer
 else:  # run as a script or loaded by path: no package to import it from
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _lock import run_lock
     from _push import push, read_lease
     from _rebase import output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
     from _scope import announce_scope, refs_args, scope_lines, scope_refs
-    from _trailers import COAUTHOR, messages, renamed, tag_messages, with_trailer
+    from _trailers import COAUTHOR, GIT, messages, renamed, tag_messages, with_trailer
 
 __version__ = "1.2.0"
 
@@ -272,7 +272,7 @@ def get_all_trailers():
     separator is safe: git refuses to commit text containing NUL (same format
     trick as author_stats.py)."""
     out = subprocess.check_output(
-        ["git", "log", "-z", "--format=%H%x00%(trailers:only,unfold)"],
+        [*GIT, "log", "-z", "--format=%H%x00%(trailers:only,unfold)"],
         timeout=300)
     tokens = out.split(b"\x00")
     if tokens and not tokens[-1]:
