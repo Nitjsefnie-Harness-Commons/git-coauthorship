@@ -254,7 +254,7 @@ def _fixture(d):
     repo, worktree = os.path.join(d, "repo"), os.path.join(d, "wt")
     _util.repo(repo, ["subject"], OLD)
     for args in (["worktree", "add", "-q", "-b", "other", worktree], ["checkout", "-q", "-b", "feature"],
-                 ["update-ref", "refs/remotes/origin/main", "main"], ["tag", "-a", "v1", "-m", f"release\n\nquotes {TRAILER} here\n\n{TRAILER}"]):
+                 ["update-ref", "refs/remotes/origin/main", "main"], *[["tag", "-a", t, "-m", f"release\n\nquotes {TRAILER} here\n\n{TRAILER}"] for t in ("v1", "x")], ["update-ref", "refs/custom/x", "refs/tags/x"], ["tag", "-d", "x"]):  # x: a tag only refs/custom/x reaches
         _util.git(repo, *args)
     for where, branch in ((repo, "feature"), (worktree, "other")):
         work = _util.commit(where, f"{branch} work\n\n{TRAILER}\n\n{TRAILER}", OLD)  # the first is body text
@@ -295,7 +295,7 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
         here = f"{tag} scope: the current branch — refs/heads/feature"
         scope, note, bound = [
             (here, f"{tag} Other refs are untouched. Pass --all-refs to rewrite the whole repository.", "HEAD"),
-            (f"{tag} scope: every ref in the repository — refs/heads/feature, refs/heads/main, "
+            (f"{tag} scope: every ref in the repository — refs/custom/x, refs/heads/feature, refs/heads/main, "
              "refs/heads/other, refs/remotes/origin/main, refs/tags/v1", None, None),
             (f"{here}, bounded to {stop[:7]}..HEAD (--all-refs has no effect with --stop-at)",
              f"{tag} Other refs are untouched.", f"{stop}..HEAD")][kind]
@@ -318,7 +318,7 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
                     _git(d, "cat-file", "-e", before[ref]).returncode == 0 for ref in ("feature", "main")),
                 "rewrite": kind == 2 or wrote in _git(d, "log", f"--format={_LOG}").stdout,
                 "body text": f"work\n\n{TRAILER}\n\n" in _git(d, "log", "--format=%B").stdout, "hashes named": not _util.stale_hashes(d),
-                "tag message": _git(d, "for-each-ref", "--format=%(contents)", "refs/tags/v1").stdout == f"release\n\nquotes {TRAILER} here\n\n{TRAILER.replace('Opus', 'Claude Opus') if (mode, kind) == ('--rename', 1) else TRAILER}\n\n",
+                "tag messages": _git(d, "for-each-ref", "--format=%(contents)", "refs/tags").stdout == f"release\n\nquotes {TRAILER} here\n\n{TRAILER.replace('Opus', 'Claude Opus') if (mode, kind) == ('--rename', 1) else TRAILER}\n\n" * (1 + (kind == 1)),  # filter-repo files x's copy under refs/tags/refs/custom/x
                 "other's own commit": kind != 1 or mode not in ("--all", "--older")
                 or ("By: " in other) == (mode == "--all")})
         failed = [name for name, ok in checks.items() if not ok]
