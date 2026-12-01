@@ -280,7 +280,7 @@ def _main_in(d, *args):
 
     def recording(command):
         runs.append((sys.stdout.tell(), command))
-        assert Path(d, ".git", "reauthor.lock").exists(), "a pass ran without the run's lock"
+        assert Path(d, ".git", "reauthor.lock").read_text(encoding="utf-8") == str(os.getpid()), "a pass ran without this run's lock"
         return real(command) if found else None
     with mock.patch.multiple(_RA, _run_filter_repo=recording), mock.patch.dict(os.environ, PATH=path), \
             contextlib.chdir(d), _util.planted_links():
