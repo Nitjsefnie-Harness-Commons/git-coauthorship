@@ -306,7 +306,7 @@ def stash_if_needed():
     files stay put: a file the caller redirected this run's output into keeps
     receiving it, and no stash entry made earlier is ever popped."""
     before = _stash_tip()
-    saved = git("stash", "push", "-m", "reauthor auto-stash", capture_output=True, text=True).stdout
+    saved = git("stash", "push", "-m", "reauthor auto-stash", stdout=subprocess.PIPE, text=True).stdout
     made = _stash_tip() != before
     if made:  # a clean tree makes git say "No local changes to save"
         print(saved, end="")

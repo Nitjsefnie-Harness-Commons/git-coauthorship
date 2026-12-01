@@ -31,7 +31,32 @@ def recent_range(n, stop_full, newer):
         _refuse(f"--recent {n} reaches merge commit {merge}; a range holding a merge is refused.")
     if len(chain) < n:
         _refuse(f"--recent {n} exceeds the {len(chain)} commits of the current branch.")
+    clash = _clashing(n)
+    if clash:
+        _refuse(f"--recent {n} would write over untracked path(s): {', '.join(clash)}. Move or remove them first.")
     return n
+
+
+def _paths(top, *args):
+    out = subprocess.check_output(["git", "-C", top, *args], timeout=120)
+    return {os.fsdecode(p) for p in out.split(b"\0") if p}
+
+
+def _dirs(path):
+    parts = path.split("/")
+    return {"/".join(parts[:i]) for i in range(1, len(parts))}
+
+
+def _clashing(n):
+    """The untracked paths the last n commits write over: a path they change,
+    a directory on the way to one, or a file where one of them has a directory.
+    The checkout would refuse these, and moving them aside would take a file a
+    caller may be redirecting this run's output into."""
+    top = _git("rev-parse", "--show-toplevel")  # whole-tree paths, wherever the run starts
+    touched = _paths(top, "log", "-z", "--no-renames", "--name-only", "--format=", f"--max-count={n}")
+    under = set().union(*map(_dirs, touched))
+    return sorted(u for u in _paths(top, "ls-files", "-z", "--others", "--exclude-standard")
+                  if u in touched or u in under or touched & _dirs(u))
 
 
 def _git(*args):
@@ -50,27 +75,7 @@ def _restore(tip):
     print(f"[rebase] The branch is back at {tip[:7]}.")
 
 
-def _paths(*args):
-    out = subprocess.check_output(["git", *args], timeout=120)
-    return {os.fsdecode(p) for p in out.split(b"\0") if p}
-
-
 def rebase_recent(n, trailer, trailers, sidecar):
-    """Untracked files stay in place for the rebase except the ones a commit of
-    the last n adds, changes or deletes: git will not check those out over them,
-    so just they are stashed meanwhile and put back, ahead of main()'s own pop."""
-    clash = sorted(_paths("ls-files", "-z", "--others", "--exclude-standard")
-                   & _paths("log", "-z", "--relative", "--no-renames", "--name-only", "--format=", f"--max-count={n}"))
-    if clash:
-        subprocess.run(["git", "stash", "push", "-q", "-u", "-m", "reauthor untracked", "--", *clash], check=True, timeout=120)
-    try:
-        _rebase_recent(n, trailer, trailers, sidecar)
-    finally:
-        if clash:
-            subprocess.run(["git", "stash", "pop", "-q"], check=True, timeout=120)
-
-
-def _rebase_recent(n, trailer, trailers, sidecar):
     tip = _git("rev-parse", "HEAD")
     commits = _git("log", "--reverse", "--format=%H", f"--max-count={n}").split("\n")
     root = subprocess.run(["git", "rev-parse", "-q", "--verify", f"HEAD~{n}"],

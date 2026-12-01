@@ -97,12 +97,14 @@ def stub(directory, script):
     return directory
 
 
-def capture(cmd, log=None, **kwargs):
-    """`cmd` run to completion -> its CompletedProcess with text output; with `log`, through that file as a shell's `> log 2>&1` does."""
-    with open(log or os.devnull, "w", encoding="utf-8") as sink:
-        r = subprocess.run(cmd, text=True, check=False, timeout=300, **({"stdout": sink, "stderr": subprocess.STDOUT} if log else {"capture_output": True}), **kwargs)
-    r.stdout = Path(log).read_text(encoding="utf-8") if log else r.stdout
-    return r
+def sign(d):
+    """Replace HEAD with the same commit carrying a gpgsig header."""
+    raw = subprocess.check_output(["git", "-C", d, "cat-file", "commit", "HEAD"], timeout=60)
+    header, _, body = raw.partition(b"\n\n")
+    signed = header + b"\ngpgsig -----BEGIN PGP SIGNATURE-----\n fake-signature\n -----END PGP SIGNATURE-----\n\n" + body
+    commit = subprocess.check_output(["git", "-C", d, "hash-object", "-t", "commit", "-w", "--stdin"], input=signed, timeout=60).decode().strip()
+    git(d, "update-ref", "refs/heads/main", commit)
+    return commit
 
 
 def bare_env(*first):
