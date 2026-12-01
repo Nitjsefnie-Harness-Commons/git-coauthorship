@@ -353,10 +353,14 @@ def test_runs_that_rewrite_nothing(tmp):
         status, out, runs = _main_in(d, *args)
         assert (status, runs, _tip(d, "HEAD"), _tip(remote, "feature")) == (code, [], head, _tip(d, "main")) \
             and line in out.splitlines(), (args, out)
-    for plant, pid in ((Path.write_text, "4242"), (lambda lock, _: (lock.unlink(), lock.mkdir()), "unknown")):  # a run still going (or killed before its cleanup), then a lock with no PID to read, as when its holder releases it between this run's create and its read
+    for plant, pid in ((Path.write_text, "4242"), (lambda lock, _: lock.write_text("", encoding="utf-8"), "unknown"),  # a run still going (or killed before its cleanup), one killed before it wrote its PID,
+                       *[(lambda lock, _: (lock.unlink(), lock.symlink_to("gone")), "unknown")] * (os.name != "nt")):  # and one that released it between this run's create and its read (a Windows link needs privileges)
         plant(lock := Path(d, ".git", "reauthor.lock"), pid)
         r = _reauthor(wt := os.path.join(tmp, "wt"), *_MODES["--reauthor"][0], "--stop-at", "missing", code=1)  # another worktree; refused before --stop-at is read
         assert _tip(wt, "HEAD") == other and not r.stderr and r.stdout.splitlines() == [f"ERROR: another reauthor run (PID {pid}) holds {lock}; no history was changed.", f"Wait for it to finish. If that process is gone, delete {lock} and run again."], (r.stdout, r.stderr)
+    with mock.patch.dict(_RA.run_lock.__wrapped__.__globals__, os=mock.Mock(O_CREAT=os.O_CREAT, O_EXCL=os.O_EXCL, O_WRONLY=os.O_WRONLY, open=mock.Mock(side_effect=PermissionError(13, "Permission denied")))):  # a lock no run may create, as Windows says of a directory there
+        status, out, runs = _main_in(d, *_MODES["--reauthor"][0])
+    assert (status, runs, out.splitlines()) == (1, [], [f"ERROR: cannot create {lock}: Permission denied; no history was changed."]), out
     assert _util.lock_refusals() == 1, "two runs taking the lock at once were not told apart: one in, one refused"
     with contextlib.chdir(tmp):
         assert _RA.rename_scope("A", "a@x", False) == (None, [])
