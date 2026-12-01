@@ -430,8 +430,7 @@ def test_recent_tags_empty_commits_and_ends_loudly_when_one_stays_untagged(tmp):
         for message in ("one", "two"):
             _out(d, "commit", "-q", "--allow-empty", "-m", message)
         if hook:
-            Path(d, ".git", "hooks", "commit-msg").write_text(f"#!/bin/sh\n{hook}\n")
-            os.chmod(Path(d, ".git", "hooks", "commit-msg"), 0o700)
+            _ = (msg_hook := Path(d, ".git", "hooks", "commit-msg")).write_text(f"#!/bin/sh\n{hook}\n"), msg_hook.chmod(0o700)
         Path(d, "wip.txt").write_text("wip\n")
         _out(d, "add", "wip.txt")  # staged: a reset after the stash pop would drop it
         before, r = _state(d), _reauthor(d, "--recent", "2", *NEW, code=status, env=_util.bare_env())
@@ -458,8 +457,7 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
         done, edit = said == "Done.", i > 7
         log = Path(d, *redirect or ["inside.log"]) if redirect or done else None
         if log:  # exists before the run starts, as a shell makes it
-            log.parent.mkdir(exist_ok=True)
-            log.write_text("")
+            _ = log.parent.mkdir(exist_ok=True), log.write_text("")
         if done:  # the user's own stash, which a run with nothing tracked to stash must leave alone
             Path(d, "f.txt").write_text("mine\n")
             _out(d, "stash", "push", "-q")
