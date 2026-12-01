@@ -981,9 +981,11 @@ def main():
             push(lease, args.dry_run)
 
     finally:
-        shutil.rmtree(run_dir)
-        if dirty:
-            pop_stash()
+        try:
+            if dirty:
+                pop_stash()
+        finally:  # after the pop: a failed removal must not strand the user's stash
+            shutil.rmtree(run_dir)
 
     print("Done.")
 
