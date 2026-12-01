@@ -99,7 +99,7 @@ def _refuse(why):
     sys.exit(1)
 
 
-def _restore(tip):
+def restore(tip):
     # Runs before main() pops the auto-stash, so the stash lands on this tree.
     subprocess.run(["git", "rebase", "--abort"], capture_output=True, check=False, timeout=120)
     subprocess.run(["git", "reset", "-q", "--hard", tip], check=True, timeout=120)
@@ -137,11 +137,11 @@ def rebase_recent(n, trailer, trailers, sidecar):
         result = subprocess.run(["git", "rebase", "-i", "--root" if root else f"HEAD~{n}"],
                                 check=False, env=env)
     except KeyboardInterrupt:  # no stopped rebase is left
-        _restore(tip)
+        restore(tip)
         raise
     if result.returncode != 0:
         print("ERROR: rebase failed.")
-        _restore(tip)
+        restore(tip)
         sys.exit(1)
     # A commit-msg hook can strip the trailer from a "done" amend.
     after = trailers()
@@ -150,5 +150,6 @@ def rebase_recent(n, trailer, trailers, sidecar):
     if missing:
         print(f"ERROR: --recent left {len(missing)} commit(s) without a parsed "
               f"co-author trailer: {' '.join(c[:7] for c in missing)}")
-        _restore(tip)
+        restore(tip)
         sys.exit(1)
+    return tip

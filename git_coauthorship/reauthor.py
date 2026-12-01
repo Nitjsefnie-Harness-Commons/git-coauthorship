@@ -10,7 +10,7 @@ keeps the original rewrite behavior intact.
            holding a merge is refused before anything is touched, so no
            commit a merge brought in gets the trailer. A rebase that fails,
            or that leaves a commit without the trailer, puts the branch back
-           where it was.
+           where it was, as does a later pass of the same run that fails.
 --older    Fill ALL gaps in the current branch's history. Each gap looks
            backward to the nearest coauthored commit for its author:
              - If that trailer matches --older-inherit REGEX → inherit it
@@ -139,14 +139,14 @@ from pathlib import Path
 if __package__:
     from ._lock import run_lock
     from ._push import push, read_lease
-    from ._rebase import rebase_recent, recent_range, refuse_lost_output
+    from ._rebase import rebase_recent, recent_range, refuse_lost_output, restore
     from ._scope import announce_scope, refs_args, scope_lines, scope_refs
     from ._trailers import COAUTHOR, messages, renamed, with_trailer
 else:  # run as a script or loaded by path: no package to import it from
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _lock import run_lock
     from _push import push, read_lease
-    from _rebase import rebase_recent, recent_range, refuse_lost_output
+    from _rebase import rebase_recent, recent_range, refuse_lost_output, restore
     from _scope import announce_scope, refs_args, scope_lines, scope_refs
     from _trailers import COAUTHOR, messages, renamed, with_trailer
 
@@ -876,18 +876,12 @@ def _rewrite(args):
         print("ERROR: --dry-run currently scopes --rename only.")
         sys.exit(1)
 
-    modes = (("--older / --all", args.older or args.all), ("--rename", args.rename),
-             ("--reauthor", args.reauthor), ("--recommitter", args.recommitter))
-    needs = next((flag for flag, on in modes if on), None)
-    # shortcut: refuses --recent beside a mode that would match nothing when git-filter-repo is absent, upgrade by checking the mode's match count first if a user hits it
-    if args.recent and needs:  # before the --recent rebase rewrites anything
-        _require_filter_repo(needs)
     recent_n = int(args.recent[0]) if args.recent else 0
     rebase_n = recent_range(recent_n, stop_full, commits_after_stop(stop_full) or []) if args.recent else 0
     refuse_lost_output(rebase_n)  # before anything moves
 
     run_dir = tempfile.mkdtemp(prefix="coauthor_")  # private to this run; removed in the finally below
-    dirty = False
+    dirty, tip = False, None  # tip: where --recent found the branch, until every pass after it is done
     try:
         lease = read_lease() if args.push else None
         dirty = stash_if_needed()
@@ -897,7 +891,7 @@ def _rewrite(args):
         if args.recent:
             print(f"[rebase] Tagging last {recent_n} commits with: {recent_trailer}")
             if rebase_n:
-                rebase_recent(rebase_n, recent_trailer, get_all_trailers, lambda name: _tmp_path(run_dir, name))
+                tip = rebase_recent(rebase_n, recent_trailer, get_all_trailers, lambda name: _tmp_path(run_dir, name))
 
         if args.older:
             commits = get_all_commits()
@@ -947,11 +941,14 @@ def _rewrite(args):
             announce_scope("recommitter", args.all_refs, stop_full)
             recommitter(run_dir, on, oe, nn, ne, stop_full=stop_full, all_refs=args.all_refs)
 
+        tip = None
         if args.push:
             push(lease, args.dry_run)
 
     finally:
         try:
+            if tip:  # a pass after --recent failed: the branch goes back before the stash lands on it
+                restore(tip)
             if dirty:
                 pop_stash()
         finally:
