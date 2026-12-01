@@ -139,14 +139,14 @@ from pathlib import Path
 if __package__:
     from ._lock import run_lock
     from ._push import push, read_lease
-    from ._rebase import rebase_recent, recent_range
+    from ._rebase import rebase_recent, recent_range, refuse_lost_output
     from ._scope import announce_scope, refs_args, scope_lines, scope_refs
     from ._trailers import COAUTHOR, messages, renamed, with_trailer
 else:  # run as a script or loaded by path: no package to import it from
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _lock import run_lock
     from _push import push, read_lease
-    from _rebase import rebase_recent, recent_range
+    from _rebase import rebase_recent, recent_range, refuse_lost_output
     from _scope import announce_scope, refs_args, scope_lines, scope_refs
     from _trailers import COAUTHOR, messages, renamed, with_trailer
 
@@ -895,6 +895,7 @@ def _rewrite(args):
         _require_filter_repo(needs)
     recent_n = int(args.recent[0]) if args.recent else 0
     rebase_n = recent_range(recent_n, stop_full, commits_after_stop(stop_full) or []) if args.recent else 0
+    refuse_lost_output(rebase_n)  # every mode stashes; a refusal now still reaches the log
 
     run_dir = tempfile.mkdtemp(prefix="coauthor_")  # private to this run; removed in the finally below
     dirty = False
