@@ -328,11 +328,12 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
 
 def test_a_missing_or_broken_filter_repo_prints_its_error_line_in_every_mode(tmp):
     d, paths = _fixture(os.path.join(tmp, "r")), (tmp,) if os.name == "nt" else (tmp, _util.stub(os.path.join(tmp, "broken"), "exit 1\n"))  # the broken one is a POSIX stub
-    head = _tip(d, "HEAD")
+    head, _ = _tip(d, "HEAD"), Path(d, "f.txt").write_text("edit\n")  # popped after any restore
     for path, mode, recent in ((p, m, r) for p in paths for m in _MODES for r in ([], ["--recent", "1", *OLD])):
         with mock.patch.dict(os.environ, _util.bare_env(path)), contextlib.chdir(d), _util.planted_links():
             code, out, _err = _util.call_main(_RA.main, ["reauthor", *recent, *_MODES[mode][0]])
-        assert code == 1 and _tip(d, "HEAD") == head and f"ERROR: git-filter-repo is required for {'--older / --all' if mode in ('--older', '--all') else mode} but is not installed." in out.splitlines(), (path, mode, recent, out)
+        assert code == 1 and _tip(d, "HEAD") == head and Path(d, "f.txt").read_text() == "edit\n" and f"ERROR: git-filter-repo is required for {'--older / --all' if mode in ('--older', '--all') else mode} but is not installed." in out.splitlines(), (path, mode, recent, out)
+    assert _reauthor(d, "--recent", "1", *OLD, "--reauthor", "Nobody", "n@example.invalid", *NEW, env=_util.bare_env()).stdout.endswith("Done.\n") and _trailers(d, "-1") == [f"Co-Authored-By: {OLD[0]} <{OLD[1]}>\n"]  # matches nothing
 
 
 def test_runs_that_rewrite_nothing(tmp):
