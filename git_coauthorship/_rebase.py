@@ -100,7 +100,7 @@ def _rebase_recent(n, trailer, trailers, sidecar):
     try:
         result = subprocess.run(["git", "rebase", "-i", "--root" if root else f"HEAD~{n}"],
                                 check=False, env=env)
-    except KeyboardInterrupt:  # an interrupted rebase stops with pending steps that read files main() is about to remove
+    except KeyboardInterrupt:  # no stopped rebase is left
         _restore(tip)
         raise
     if result.returncode != 0:

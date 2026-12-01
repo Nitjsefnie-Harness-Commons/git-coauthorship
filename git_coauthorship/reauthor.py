@@ -984,7 +984,7 @@ def main():
         try:
             if dirty:
                 pop_stash()
-        finally:  # after the pop: a failed removal must not strand the user's stash
+        finally:
             shutil.rmtree(run_dir)
 
     print("Done.")
