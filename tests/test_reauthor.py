@@ -62,7 +62,7 @@ def _sign(d):
 
 def _reauthor(d, *args, env=None, code=0, log=None):
     with tempfile.TemporaryDirectory(prefix="own tmp ") as private:  # the run's own TMPDIR, with a space: it leaves nothing there, however it ends
-        r = _util.capture([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], log, cwd=d, env={**(env or os.environ), "TMPDIR": private})
+        r = _util.capture([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], log, cwd=d, env={**(env or os.environ), "TMPDIR": private}, start_new_session=True)
         assert r.returncode == code, f"reauthor.py exited {r.returncode}: {r.stdout}\n{r.stderr}"
         assert not os.listdir(private), "a run left files in its TMPDIR"
     return r
@@ -346,7 +346,7 @@ def test_a_missing_or_broken_filter_repo_prints_its_error_line_in_every_mode(tmp
     d, broken = _fixture(os.path.join(tmp, "r")), _util.stub(os.path.join(tmp, "broken"), "exit 1\n")
     head = _tip(d, "HEAD")
     for path, mode, recent in ((p, m, r) for p in (tmp, broken) for m in _MODES for r in ([], ["--recent", "1", *OLD])):
-        with mock.patch.dict(os.environ, _util.bare_env(path)), contextlib.chdir(d):
+        with mock.patch.dict(os.environ, _util.bare_env(path)), contextlib.chdir(d), _util.planted_links():
             code, out, _err = _util.call_main(_RA.main, ["reauthor", *recent, *_MODES[mode][0]])
         assert code == 1 and _tip(d, "HEAD") == head and f"ERROR: git-filter-repo is required for {'--older / --all' if mode in ('--older', '--all') else mode} but is not installed." in out.splitlines(), (path, mode, recent, out)
 
@@ -427,9 +427,9 @@ def _state(d):
 
 def test_recent_tags_empty_commits_and_ends_loudly_when_one_stays_untagged(tmp):
     """An empty commit is amended like any other; a commit-msg hook that refuses or strips the trailer ends the run with no Done and everything as it was (the hook rows are POSIX shell: not run on Windows)."""
-    rows = [("", ""), ("exit 1", "ERROR: rebase failed."),
-            ('grep -v "^Co-Authored-By" "$1" >"$1.t"; mv "$1.t" "$1"', "left 2 commit(s) without a parsed co-author trailer")]
-    for i, (hook, error) in enumerate(rows[:1] if os.name == "nt" else rows):
+    rows = [("", "", 0), ("exit 1", "ERROR: rebase failed.", 1), ("kill -INT 0", "[rebase] The branch is back at", -2),  # Ctrl-C reaches the whole process group
+            ('grep -v "^Co-Authored-By" "$1" >"$1.t"; mv "$1.t" "$1"', "left 2 commit(s) without a parsed co-author trailer", 1)]
+    for i, (hook, error, status) in enumerate(rows[:1] if os.name == "nt" else rows):
         _util.repo(d := os.path.join(tmp, str(i)), ["zero"], OLD)
         for message in ("one", "two"):
             _out(d, "commit", "-q", "--allow-empty", "-m", message)
@@ -440,7 +440,7 @@ def test_recent_tags_empty_commits_and_ends_loudly_when_one_stays_untagged(tmp):
             os.chmod(Path(d, ".git", "hooks", "commit-msg"), 0o700)
         Path(d, "wip.txt").write_text("wip\n")
         _out(d, "add", "wip.txt")  # staged: a reset after the stash pop would drop it
-        before, r = _state(d), _reauthor(d, "--recent", "2", *NEW, code=int(bool(hook)), env=_util.bare_env())
+        before, r = _state(d), _reauthor(d, "--recent", "2", *NEW, code=status, env=_util.bare_env())
         assert ("Done." in r.stdout.splitlines()) == (not hook) and error in r.stdout and (_state(d) == before if hook else _trailers(d, "-2") == [f"{X}\n"] * 2 and Path(d, "f.txt").is_file()), (hook, r.stdout)
 
 

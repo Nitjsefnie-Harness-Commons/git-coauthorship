@@ -122,14 +122,20 @@ def planted_links():
     process would have used: the run leaves their target, them and nothing else as it found them."""
     names = "rename.json map.json callback.py author.json committer.json rebase_todo".split()
     links = [] if os.name == "nt" else [f"coauthor_{os.getpid()}_{n}" for n in names]  # a Windows link needs privileges
-    with tempfile.TemporaryDirectory() as private, mock.patch.object(tempfile, "tempdir", private):
+    real, old_dir = shutil.rmtree, f"coauthor_{os.getpid()}"  # old_dir: a predictable run directory, left by an earlier run
+
+    def rmtree(path, *args):  # the run directory, seen just before it goes
+        assert os.name == "nt" or os.stat(path).st_mode & 0o77 == 0, "the run directory is not private"
+        real(path, *args)
+    with tempfile.TemporaryDirectory() as private, mock.patch.object(tempfile, "tempdir", private), mock.patch.object(shutil, "rmtree", rmtree):
         victim = Path(private, "victim")
         victim.write_text("keep", encoding="utf-8")
+        os.mkdir(Path(private, old_dir))
         for link in links:
             os.symlink(victim, Path(private, link))
         yield
         assert victim.read_text(encoding="utf-8") == "keep", "a run wrote through a planted link"
-        assert sorted(os.listdir(private)) == sorted(["victim", *links]), "a run left files in its temp directory"
+        assert sorted(os.listdir(private)) == sorted(["victim", old_dir, *links]), "a run left files in its temp directory, or removed one it did not create"
 
 
 def call_main(main, argv):

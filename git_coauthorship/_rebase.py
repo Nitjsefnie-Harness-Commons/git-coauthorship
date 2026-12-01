@@ -97,8 +97,12 @@ def _rebase_recent(n, trailer, trailers, sidecar):
 
     # Through sh too: as_posix() keeps Windows backslashes from escaping.
     env = {**os.environ, "GIT_SEQUENCE_EDITOR": f'cp "{todo.as_posix()}"'}
-    result = subprocess.run(["git", "rebase", "-i", "--root" if root else f"HEAD~{n}"],
-                            check=False, env=env)
+    try:
+        result = subprocess.run(["git", "rebase", "-i", "--root" if root else f"HEAD~{n}"],
+                                check=False, env=env)
+    except KeyboardInterrupt:  # an interrupted rebase stops with pending steps that read files main() is about to remove
+        _restore(tip)
+        raise
     if result.returncode != 0:
         print("ERROR: rebase failed.")
         _restore(tip)
