@@ -52,12 +52,13 @@ def _settings(d):
 
 def _reauthor(d, *args, env=None, code=0, log=None):
     """reauthor.py run in `d`; with `log`, its output goes through that file as a shell's `> log 2>&1` sends it, and r.stdout is what the file holds."""
+    held = (lock := Path(_out(d, "rev-parse", "--path-format=absolute", "--git-common-dir"), "reauthor.lock")).exists()
     with tempfile.TemporaryDirectory(prefix="own tmp ") as private, open(log or os.devnull, "w", encoding="utf-8") as sink:  # the run's own TMPDIR, with a space: it leaves nothing there, however it ends
         r = subprocess.run([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], cwd=d, env={**(env or os.environ), "TMPDIR": private}, start_new_session=True, text=True, check=False, timeout=300,
                            **({"stdout": sink, "stderr": subprocess.STDOUT} if log else {"capture_output": True}))
         r.stdout = Path(log).read_text(encoding="utf-8") if log else r.stdout
         assert r.returncode == code, f"reauthor.py exited {r.returncode}: {r.stdout}\n{r.stderr}"
-        assert not os.listdir(private), "a run left files in its TMPDIR"
+        assert not os.listdir(private) and lock.exists() == held, "a run left files in its TMPDIR or its lock, or removed the lock it found"
     return r
 
 
@@ -282,6 +283,7 @@ def _main_in(d, *args):
 
     def recording(command):
         runs.append((sys.stdout.tell(), command))
+        assert Path(d, ".git", "reauthor.lock").exists(), "a pass ran without the run's lock"
         return real(command) if found else None
     with mock.patch.multiple(_RA, _run_filter_repo=recording), mock.patch.dict(os.environ, PATH=path), \
             contextlib.chdir(d), _util.planted_links():
@@ -348,7 +350,7 @@ def test_runs_that_rewrite_nothing(tmp):
     """Refusals, and passes that stop after their preflight (so strip no
     signature); outside a repository rename_scope reports nothing."""
     d, remote = _fixture(tmp), os.path.join(tmp, "remote.git")
-    head, rename, none = _tip(d, "HEAD"), _MODES["--rename"][0], "[rename] Nothing to rename — not running filter-repo."
+    head, other, rename, none = _tip(d, "HEAD"), _tip(d, "other"), _MODES["--rename"][0], "[rename] Nothing to rename — not running filter-repo."
     for args in (["init", "--bare", "-q", remote], ["remote", "add", "origin", remote], ["push", "-q", "origin", "main:feature"], ["update-ref", "-d", "refs/remotes/origin/feature"]):
         _util.git(d, *args)  # the remote holds a `feature` this clone never fetched
     for args, code, line in (
@@ -362,6 +364,9 @@ def test_runs_that_rewrite_nothing(tmp):
         status, out, runs = _main_in(d, *args)
         assert (status, runs, _tip(d, "HEAD"), _tip(remote, "feature")) == (code, [], head, _tip(d, "main")) \
             and line in out.splitlines(), (args, out)
+    (lock := Path(d, ".git", "reauthor.lock")).write_text("4242", encoding="utf-8")  # a run still going, or one killed before its cleanup
+    out = _reauthor(wt := os.path.join(tmp, "wt"), *_MODES["--reauthor"][0], "--stop-at", "missing", code=1).stdout  # another worktree; refused before --stop-at is read
+    assert _tip(wt, "HEAD") == other and out.splitlines() == [f"ERROR: another reauthor run (PID 4242) holds {lock}; no history was changed.", f"Wait for it to finish. If that process is gone, delete {lock} and run again."], out
     with contextlib.chdir(tmp):
         assert _RA.rename_scope("A", "a@x", False) == (None, [])
 

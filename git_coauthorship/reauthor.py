@@ -137,12 +137,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 if __package__:
+    from ._lock import run_lock
     from ._push import push, read_lease
     from ._rebase import rebase_recent, recent_range
     from ._scope import announce_scope, refs_args, scope_lines, scope_refs
     from ._trailers import COAUTHOR, messages, with_trailer
 else:  # run as a script or loaded by path: no package to import it from
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _lock import run_lock
     from _push import push, read_lease
     from _rebase import rebase_recent, recent_range
     from _scope import announce_scope, refs_args, scope_lines, scope_refs
@@ -885,6 +887,11 @@ def main():
         print(f"ERROR: invalid --older-inherit regex: {exc}")
         sys.exit(1)
 
+    with run_lock():  # taken before any history is read
+        _rewrite(args)
+
+
+def _rewrite(args):
     stop_full = resolve_stop_at(args.stop_at)
     if stop_full is not None:
         short = stop_full[:7]
