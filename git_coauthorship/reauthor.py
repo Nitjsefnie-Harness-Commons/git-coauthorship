@@ -139,14 +139,14 @@ from pathlib import Path
 if __package__:
     from ._lock import run_lock
     from ._push import push, read_lease
-    from ._rebase import rebase_recent, recent_range, refuse_lost_output, restore
+    from ._rebase import output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
     from ._scope import announce_scope, refs_args, scope_lines, scope_refs
     from ._trailers import COAUTHOR, messages, renamed, with_trailer
 else:  # run as a script or loaded by path: no package to import it from
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _lock import run_lock
     from _push import push, read_lease
-    from _rebase import rebase_recent, recent_range, refuse_lost_output, restore
+    from _rebase import output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
     from _scope import announce_scope, refs_args, scope_lines, scope_refs
     from _trailers import COAUTHOR, messages, renamed, with_trailer
 
@@ -304,11 +304,12 @@ def _stash_tip():
 
 
 def stash_if_needed():
-    """Stash tracked changes -> whether this run made a stash entry. Untracked
-    files stay put: a file the caller redirected this run's output into keeps
-    receiving it, and no stash entry made earlier is ever popped."""
+    """Stash tracked and untracked changes -> whether this run made a stash
+    entry. An untracked file the caller redirected this run's output into
+    stays put and keeps receiving it; no stash entry made earlier is popped."""
     before = _stash_tip()
-    saved = git("stash", "push", "-m", "reauthor auto-stash", stdout=subprocess.PIPE, text=True).stdout
+    saved = git("stash", "push", "-u", "-m", "reauthor auto-stash", "--", *output_excludes(),
+                stdout=subprocess.PIPE, text=True).stdout
     made = _stash_tip() != before
     if made:  # a clean tree makes git say "No local changes to save"
         print(saved, end="")
