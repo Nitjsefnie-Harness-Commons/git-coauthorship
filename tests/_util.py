@@ -114,7 +114,9 @@ def bare_env(*first):
     tools = ("git",) if os.name == "nt" else ("git", "cp", "rm", "grep", "mv")  # Git for Windows' own sh supplies the rest
     dirs = list(dict.fromkeys(os.path.dirname(shutil.which(t) or skip(f"{t} is not on PATH")) for t in tools))
     if shutil.which("git-filter-repo", path=os.pathsep.join(dirs)):
-        skip(f"git-filter-repo sits beside {', '.join(tools)} on this machine, so no PATH of theirs lacks it")
+        why = f"git-filter-repo sits beside {', '.join(tools)} on this machine, so no PATH of theirs lacks it"
+        assert os.environ.get("GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO") != "1", why
+        skip(why)
     return {**os.environ, "PATH": os.pathsep.join([*first, *dirs])}
 
 
