@@ -61,13 +61,13 @@ def _clashing(n):
 
 def refuse_lost_output(n):
     """Refuse while stdout or stderr is a file the run would move: a tracked
-    one (the auto-stash takes it) or one the last n commits write over, even
-    ignored; matched by device and inode."""
+    one (the auto-stash takes it) or one the last n commits write, even
+    ignored; by device and inode."""
     logs = set()
     for fd in (1, 2):
         try:
             st = os.fstat(fd)
-        except OSError:  # a closed stream reaches no file
+        except OSError:  # closed: no file
             continue
         if stat.S_ISREG(st.st_mode):
             logs.add((st.st_dev, st.st_ino))
