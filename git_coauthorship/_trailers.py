@@ -38,7 +38,7 @@ def with_trailer(message, block, trailer, replace=False):
 
 
 def renamed(message, block, old, new):
-    """`message` with `new` for the match of pattern `old` (ASCII, any case)
+    """`message` with `new` for the match of pattern `old`
     opening each co-author trailer value in `block`."""
     lines = block.split("\n")
     for i, line in enumerate(lines):
