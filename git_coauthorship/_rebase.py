@@ -33,7 +33,7 @@ def recent_range(n, stop_full, newer):
         _refuse(f"--recent {n} exceeds the {len(chain)} commits of the current branch.")
     clash = _clashing(n)
     if clash:
-        _refuse(f"--recent {n} would write over untracked path(s): {', '.join(clash)}. Move or remove them first.")
+        _refuse(f"--recent {n} would write over untracked path(s): {', '.join(map(repr, clash))}. Move or remove them first.")
     return n
 
 

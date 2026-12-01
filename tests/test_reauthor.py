@@ -434,7 +434,7 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
     """A merge among the last N first-parent commits, N past the root and a rebase already in progress are refused with everything as it was; N at the root tags every commit."""
     two = [["commit", "-q", "--allow-empty", "-m", "two"]]
     side = [["checkout", "-q", "-b", "side"], ["commit", "-q", "--allow-empty", "-m", "side"], ["checkout", "-q", "main"], *two, ["merge", "-q", "--no-edit", "side"]]
-    clash = "ERROR: --recent 1 would write over untracked path(s): "  # a fourth item: the untracked file the output is redirected into, in whose directory the run starts
+    clash = "ERROR: --recent 1 would write over untracked path(s): '"  # each path quoted, so a newline in one cannot split the line; a fourth item: the untracked file the output is redirected into, in whose directory the run starts
     rows = [("2", side, "ERROR: --recent 2 reaches merge commit "), ("4", two, "ERROR: --recent 4 exceeds the 3 commits"),
             ("1", two, "ERROR: a rebase is already in progress"), ("3", two, "Done."), ("0", two, "ERROR: --recent 0: N must be at least 1."), ("-1", two, "ERROR: --recent -1: N"),
             ("1", [["mv", "f.txt", "g.txt"], ["commit", "-q", "-m", "moved"]], clash + "f.txt", "f.txt"),
