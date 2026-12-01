@@ -25,10 +25,11 @@ def tag_messages():
     ids = [line[4:] for line in subprocess.check_output(
         ["git", "cat-file", "--batch-all-objects", "--batch-check=%(objecttype) %(objectname)"],
         text=True, timeout=300).splitlines() if line.startswith("tag ")]
-    objects = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-path", "objects"],
-                                      text=True, timeout=60).strip()
+    object_format, objects = subprocess.check_output(
+        ["git", "rev-parse", "--show-object-format", "--path-format=absolute", "--git-path", "objects"],
+        text=True, timeout=60).splitlines()
     with tempfile.TemporaryDirectory() as refs:  # a ref per object, so for-each-ref parses them as git does
-        subprocess.run(["git", "init", "-q", "--bare", refs], check=True, timeout=60)
+        subprocess.run(["git", "init", "-q", "--bare", f"--object-format={object_format}", refs], check=True, timeout=60)
         Path(refs, "objects", "info", "alternates").write_text(objects + "\n", encoding="utf-8")
         subprocess.run(["git", "-C", refs, "update-ref", "--stdin"], input="".join(f"create refs/t/{i} {i}\n" for i in ids),
                        text=True, check=True, timeout=300)
