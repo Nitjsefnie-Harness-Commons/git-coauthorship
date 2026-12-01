@@ -16,7 +16,7 @@ def run_lock():
         fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError:
         pid = ""
-        with contextlib.suppress(OSError):  # its holder may have released it since
+        with contextlib.suppress(OSError):
             pid = lock.read_text(encoding="utf-8").strip()
         print(f"ERROR: another reauthor run (PID {pid or 'unknown'}) holds {lock}; no history was changed.\n"
               f"Wait for it to finish. If that process is gone, delete {lock} and run again.")
