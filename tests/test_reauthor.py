@@ -415,6 +415,8 @@ def test_trailers_are_judged_and_written_as_git_parses_them(tmp):
         if got != (want, kept + [X] * (want != shape[0]), 0) or column == 1 and missing != (want != shape[0]):
             problems.append(f"{args} {shape[0]!r}: missing before {missing}, got {got}")
     assert not problems, "\n".join(problems)
+    _ = _util.repo(d := os.path.join(tmp, "sep"), ["zero"], OLD), _out(d, "config", "trailer.separators", "#"), _out(d, "commit", "-q", "--amend", "-m", f"zero\n\n{(rev := 'Reviewed-by: R <r@example.invalid>')}")  # parsed with git's default separator, unlike Signed-off-by's built-in prefix
+    assert [_reauthor(d, "--recent", "1", *NEW).returncode for _ in "12"] == [0, 0] and _git(d, "log", "-1", "--format=%B").stdout == f"zero\n\n{rev}\n{X}\n\n" and _util.call_main(_AS.main, ["s", "-C", d])[0] == 0
 
 
 def _state(d):

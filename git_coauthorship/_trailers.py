@@ -4,12 +4,14 @@ import subprocess
 
 COAUTHOR = re.compile(r"^co-authored-by[ \t]*:[ \t]*(.*\S|)", re.I | re.M | re.A)
 _KEY = re.compile(r"[A-Za-z0-9-]+[ \t]*:", re.A)
+# whatever trailer.separators says
+GIT = ["git", "-c", "trailer.separators=:"]
 
 
 def messages(*revs):
     """hash -> (message, its %(trailers) block)."""
     out = subprocess.check_output(
-        ["git", "log", "-z", "--format=%H%x00%B%x00%(trailers)", *revs],
+        [*GIT, "log", "-z", "--format=%H%x00%B%x00%(trailers)", *revs],
         timeout=300)
     tokens = out.decode("utf-8", "surrogateescape").split("\0")
     return {tokens[i]: (tokens[i + 1], tokens[i + 2])
@@ -19,7 +21,7 @@ def messages(*revs):
 def tag_messages():
     """tag object -> (message, trailer block)."""
     out = subprocess.check_output(
-        ["git", "for-each-ref", "--format=%(objecttype)%00%(objectname)%00%(contents)%00%(contents:trailers)%00", "refs/tags"],
+        [*GIT, "for-each-ref", "--format=%(objecttype)%00%(objectname)%00%(contents)%00%(contents:trailers)%00", "refs/tags"],
         timeout=300)
     tokens = out.decode("utf-8", "surrogateescape").split("\0")
     return {tokens[i + 1]: (tokens[i + 2], tokens[i + 3])
