@@ -75,9 +75,13 @@ jobs:
         # None is declared today (`dependencies = []` in pyproject.toml).
         run: python -m pip install --no-build-isolation .
 
+      - name: Install git-filter-repo
+        run: python -m pip install --require-hashes -r requirements-filter-repo.txt
+
       - name: Run every suite before publishing anything
         env:
           PYTHONDONTWRITEBYTECODE: "1"
+          GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO: "1"
         run: python run_tests.py
 
       - name: Build the wheel
