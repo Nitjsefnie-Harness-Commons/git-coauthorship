@@ -143,14 +143,14 @@ if __package__:
     from ._push import push, read_lease
     from ._rebase import output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
     from ._scope import announce_scope, refs_args, scope_lines, scope_refs
-    from ._trailers import COAUTHOR, GIT, messages, renamed, tag_messages, with_trailer
+    from ._trailers import COAUTHOR, GIT, messages, renamed, with_trailer
 else:  # run as a script or loaded by path: no package to import it from
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _lock import run_lock
     from _push import push, read_lease
     from _rebase import output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
     from _scope import announce_scope, refs_args, scope_lines, scope_refs
-    from _trailers import COAUTHOR, GIT, messages, renamed, tag_messages, with_trailer
+    from _trailers import COAUTHOR, GIT, messages, renamed, with_trailer
 
 __version__ = "1.2.0"
 
@@ -583,6 +583,27 @@ def filter_all(run_dir, name, email, stop_full=None, all_refs=False):
         return
     print(f"[filter-repo] --all bounded by stop-at: {len(mapping)} commits will be rewritten.")
     filter_repo_with_mapping(run_dir, mapping, stop_full=stop_full, replace=True)
+
+
+def tag_messages():
+    """As messages(), for every tag object, nested ones too."""
+    ids = [line[4:] for line in subprocess.check_output(
+        ["git", "cat-file", "--batch-all-objects", "--batch-check=%(objecttype) %(objectname)"],
+        text=True, timeout=300).splitlines() if line.startswith("tag ")]
+    *repo_vars, object_format, objects = subprocess.check_output(
+        ["git", "rev-parse", "--local-env-vars", "--show-object-format", "--path-format=absolute", "--git-path", "objects"],
+        text=True, timeout=60).splitlines()
+    throwaway_env = {k: v for k, v in os.environ.items() if k not in repo_vars}
+    with tempfile.TemporaryDirectory() as refs:  # a ref per object, for git's own parse
+        subprocess.run(["git", "init", "-q", "--bare", f"--object-format={object_format}", refs], check=True, timeout=60, env=throwaway_env)
+        Path(refs, "objects", "info", "alternates").write_text(objects + "\n", encoding="utf-8")
+        subprocess.run(["git", "-C", refs, "update-ref", "--stdin"], input="".join(f"create refs/t/{i} {i}\n" for i in ids),
+                       text=True, check=True, timeout=300, env=throwaway_env)
+        out = subprocess.check_output(
+            [*GIT, "-C", refs, "for-each-ref", "--format=%(objectname)%00%(contents)%00%(contents:trailers)%00"],
+            timeout=300, env=throwaway_env)
+    tokens = out.decode("utf-8", "surrogateescape").split("\0")
+    return {tokens[i].lstrip("\n"): (tokens[i + 1], tokens[i + 2]) for i in range(0, len(tokens) - 3, 3)}
 
 
 def rename_scope(old_name, old_email, new_trailer, all_refs, scope=None):
