@@ -258,7 +258,7 @@ def _fixture(d):
                  ["update-ref", "refs/remotes/origin/main", "main"]):
         _util.git(repo, *args)
     for where, branch in ((repo, "feature"), (worktree, "other")):
-        _util.commit(where, f"{branch} work\n\n{TRAILER}\n\n{TRAILER}", OLD)  # the first copy is body text, not a trailer
+        _util.commit(where, f"{branch} work\n\n{TRAILER}\n\n{TRAILER}", OLD)  # the first is body text
         _util.commit(where, f"{branch} gap", OLD)
     return repo
 
@@ -446,7 +446,7 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
             ("1", [["mv", "f.txt", "g.txt"], ["commit", "-q", "-m", "moved"]], clash + "f.txt", "f.txt"),
             ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"]], clash + "f.txt/y", "f.txt/y"),
             ("1", [["read-tree", "--prefix=u/", "HEAD"], ["commit", "-q", "-m", "under"], ["rm", "-rq", "--cached", "u"], ["commit", "-q", "-m", "out"]], clash + "u", "u"),
-            ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"], lambda d: Path(d, ".git", "info", "exclude").write_text("f.txt\n")], lost, "f.txt"),  # ignored, so no clash; a tracked log: test_runs_that_rewrite_nothing
+            ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"], lambda d: Path(d, ".git", "info", "exclude").write_text("f.txt\n")], lost, "f.txt"),  # ignored, so no clash
             ("1", [["update-ref", "refs/stash/x", "HEAD"]], "Cannot save the current status", "inside.log"),  # a stash git cannot make
             ("3", two, "Done.")]  # the last has a change of its own to stash on top of the user's
     for i, (n, setup, said, *redirect) in enumerate(rows):

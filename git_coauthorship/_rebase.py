@@ -60,10 +60,9 @@ def _clashing(n):
 
 
 def refuse_lost_output(n):
-    """Refuse while stdout or stderr is a file this run would move away: a
-    tracked one, which the auto-stash takes once the output dirties it, or one
-    the last n commits write over, ignored or not. Told apart by identity
-    (device and inode), as a file has no name an open stream can report."""
+    """Refuse while stdout or stderr is a file the run would move: a tracked
+    one (the auto-stash takes it) or one the last n commits write over, even
+    ignored; matched by device and inode."""
     logs = set()
     for fd in (1, 2):
         try:
@@ -78,8 +77,9 @@ def refuse_lost_output(n):
     paths = _paths(top, "ls-files", "-z")
     if n:
         touched = _paths(top, "log", "-z", "--no-renames", "--name-only", "--format=", f"--max-count={n}")
-        paths |= touched | set().union(*map(_dirs, touched)) | {os.path.relpath(os.path.join(root, name), top).replace(os.sep, "/")
-                            for t in touched for root, _, names in os.walk(os.path.join(top, t)) for name in names}
+        walked = {os.path.relpath(os.path.join(root, name), top).replace(os.sep, "/")
+                  for t in touched for root, _, names in os.walk(os.path.join(top, t)) for name in names}
+        paths |= touched | set().union(*map(_dirs, touched)) | walked
     for path in sorted(paths):
         try:
             st = os.lstat(os.path.join(top, path))
