@@ -130,7 +130,7 @@ def planted_links():
     with tempfile.TemporaryDirectory() as private, mock.patch.object(tempfile, "tempdir", private), mock.patch.object(shutil, "rmtree", rmtree):
         victim = Path(private, "victim")
         victim.write_text("keep", encoding="utf-8")
-        os.mkdir(Path(private, old_dir))
+        os.mkdir(Path(private, old_dir), 0o700)  # as private as a run's own, so only its being reused or removed shows
         for link in links:
             os.symlink(victim, Path(private, link))
         yield
