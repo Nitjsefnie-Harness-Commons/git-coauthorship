@@ -273,7 +273,7 @@ def _main_in(d, *args):
         runs.append((sys.stdout.tell(), command))
         assert (lock := Path(d, ".git", "reauthor.lock")).read_text(encoding="utf-8") == str(os.getpid()) and (os.name == "nt" or lock.stat().st_mode & 0o777 == 0o600), "a pass ran without this run's owner-only lock"
         return real(command) if found else None
-    with mock.patch.multiple(_RA, _run_filter_repo=recording), mock.patch.dict(os.environ, PATH=path, GIT_DIR=os.path.join(d, ".git"), GIT_OBJECT_DIRECTORY=os.path.join(d, ".git", "objects"), GIT_TEMPLATE_DIR=os.path.join(d, ".git"), GIT_CONFIG_PARAMETERS="'safe.bareRepository'='explicit'", GIT_DEFAULT_HASH="sha256"), \
+    with mock.patch.multiple(_RA, _run_filter_repo=recording), mock.patch.dict(os.environ, PATH=path, GIT_DIR=os.path.join(d, ".git"), GIT_OBJECT_DIRECTORY=os.path.join(d, ".git", "objects"), GIT_TEMPLATE_DIR=os.path.join(d, ".git", "worktrees", "wt"), GIT_CONFIG_PARAMETERS="'safe.bareRepository'='explicit'", GIT_DEFAULT_HASH="sha256"), \
             contextlib.chdir(d), _util.planted_links():
         code, out, _err = _util.call_main(_RA.main, ["reauthor", *args])
     return code, out, runs
