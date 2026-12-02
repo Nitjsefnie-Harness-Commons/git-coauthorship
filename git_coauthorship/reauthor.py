@@ -592,16 +592,16 @@ def tag_messages():
         text=True, timeout=300).splitlines() if line.startswith("tag ")]
     object_format, objects = subprocess.check_output(
         ["git", "rev-parse", "--show-object-format", "--path-format=absolute", "--git-path", "objects"],
-        text=True, timeout=60).splitlines()
+        timeout=60).splitlines()
     # drop what locates this repository; its objects stay reachable through the alternates file
     throwaway_env = {k: v for k, v in os.environ.items() if k not in (
         "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY", "GIT_REPLACE_REF_BASE")}
     with tempfile.TemporaryDirectory() as refs:  # a ref per object, for git's own parse
         git = [*GIT, "-c", f"core.hooksPath={os.devnull}", f"--git-dir={refs}"]
-        subprocess.run([*git, "init", "-q", "--bare", "--template=", f"--object-format={object_format}"], check=True, timeout=60, env=throwaway_env)
-        Path(refs, "objects", "info", "alternates").write_text(objects + "\n", encoding="utf-8")
-        subprocess.run([*git, "update-ref", "--stdin"], input="".join(f"create refs/t/{i} {i}\n" for i in ids),
-                       text=True, check=True, timeout=300, env=throwaway_env)
+        subprocess.run([*git, "init", "-q", "--bare", "--template=", f"--object-format={object_format.decode()}"], check=True, timeout=60, env=throwaway_env)
+        Path(refs, "objects", "info", "alternates").write_bytes(objects + b"\n")
+        subprocess.run([*git, "update-ref", "--stdin"], input="".join(f"create refs/t/{i} {i}\n" for i in ids).encode(),
+                       check=True, timeout=300, env=throwaway_env)
         out = subprocess.check_output(
             [*git, "for-each-ref", "--format=%(objectname)%00%(contents)%00%(contents:trailers)%00"],
             timeout=300, env=throwaway_env)
