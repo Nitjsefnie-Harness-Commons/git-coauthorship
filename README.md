@@ -37,7 +37,7 @@ actionlint .github/workflows/*.yml && zizmor .github/workflows/  # workflows
 
 `pip install --require-hashes -r requirements-dev.txt`, then the same with
 `requirements-test.txt` (one manifest per command), gets the hash-pinned
-toolchain CI runs, resolved for every platform on Python 3.13; each CI
+toolchain CI runs, resolved for every platform on Python 3.14; each CI
 tool has its own `requirements-*.txt`.
 
 The end-to-end rewrite tests need git-filter-repo (`requirements-filter-repo.txt`
