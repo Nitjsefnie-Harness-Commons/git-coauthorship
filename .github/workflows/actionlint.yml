@@ -107,7 +107,10 @@ jobs:
         # that URL serves at run time.
         run: |
           tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl -fsSL --retry 3 --retry-all-errors -o "$tarball" \
+          curl --fail --silent --show-error --location \
+            --connect-timeout 10 --max-time 60 \
+            --retry 8 --retry-all-errors --retry-max-time 300 \
+            --output "$tarball" \
             "https://github.com/Nitjsefnie-OSC/actionlint/releases/download/v${ACTIONLINT_VERSION}/${tarball}"
           echo "${ACTIONLINT_SHA256}  ${tarball}" | sha256sum -c -
           tar -xzf "$tarball" actionlint
@@ -115,7 +118,10 @@ jobs:
 
       - name: Install zizmor
         id: install_zizmor
-        run: python -m pip install --require-hashes -r requirements-zizmor.txt
+        # Wheel-only: no source build of a hash-pinned tool from an sdist.
+        run: >-
+          python -m pip install --require-hashes --only-binary=:all:
+          --retries 8 --timeout 60 -r requirements-zizmor.txt
 
       - name: actionlint
         id: actionlint
