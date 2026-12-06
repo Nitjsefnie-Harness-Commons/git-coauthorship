@@ -56,7 +56,7 @@
 !/.github/size-baseline.json
 !/.github/scripts/
 !/.github/scripts/conflict_markers.sh
-!/.github/scripts/gate_base_freshness.py
+!/.github/scripts/workflow_reader.py
 !/.github/scripts/gate_wait.py
 !/.github/scripts/perf_budget.py
 !/.github/scripts/perf_budget_raise.py
@@ -64,7 +64,7 @@
 !/.github/scripts/perf_reauthor_mapping.py
 !/.github/scripts/ratchet_thresholds.py
 !/.github/scripts/test_conflict_markers.py
-!/.github/scripts/test_gate_base_freshness.py
+!/.github/scripts/test_workflow_reader.py
 !/.github/scripts/test_gate_list.py
 !/.github/scripts/test_gate_wait.py
 !/.github/scripts/test_perf_budget.py

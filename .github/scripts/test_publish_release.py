@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 WORKFLOW = HERE.parent / "workflows" / "release.yml"
 STEP = "Attach the wheel and its checksums to the release"
 
-spec = importlib.util.spec_from_file_location("gate_base_freshness", HERE / "gate_base_freshness.py")
+spec = importlib.util.spec_from_file_location("workflow_reader", HERE / "workflow_reader.py")
 assert spec is not None and spec.loader is not None
 yml = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(yml)

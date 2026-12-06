@@ -20,7 +20,7 @@ def load(name: str):
 
 
 wait = load("gate_wait")
-yml = load("gate_base_freshness")
+yml = load("workflow_reader")
 WorkflowError = yml.WorkflowError
 
 # Push-on-main jobs whose main run records rather than judges: each commits
