@@ -51,34 +51,28 @@ Use `-co --exclude-standard`, not a bare `git ls-files`: a brand-new
 module is untracked until you stage it, and pylint would otherwise report
 a clean run over every file except the one you just wrote.
 
-Coverage, as the `tests` coverage job measures it, less that job's check that
-the run finished and passed a test (its `--junitxml` file feeds that check;
-its `-ra` only adds a summary to the terminal output) and its
-`PYTHONDONTWRITEBYTECODE=1`:
+Coverage of one serial pytest process, child processes included:
 
 ```sh
 GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1 python3 -m coverage run --rcfile=.coveragerc --parallel-mode --source=git_coauthorship -m pytest tests/
 python3 -m coverage combine && python3 -m coverage report
 ```
 
-One serial pytest process runs every suite, because that is the run the job
-measures — measuring a different execution shape than CI runs would report
-coverage for a program nobody executes. `.coveragerc` sets
-`patch = subprocess`, so the tool processes the tests start count too, each
-into a data file of its own until `coverage combine` merges them,
-and `requirements-test.txt` brings git-filter-repo, so the end-to-end
-rewrite tests run instead of skipping. The floor is committed data in
-`.github/ci-thresholds.json`, a ratchet under the measured total, not a
-target: every green push to `main` raises it to the measured total minus
-1.5 through `ratchet push`, and nothing lowers it. Pull requests also get
-an informational report on the coverage of their changed lines
-(`diff-cover`) in the job summary; it gates nothing.
+`.coveragerc` sets `patch = subprocess`, so the tool processes the tests start
+count too, each into a data file of its own until `coverage combine` merges
+them, and `requirements-test.txt` brings git-filter-repo, so the end-to-end
+rewrite tests run instead of skipping. CI measures coverage through
+`Nitjsefnie-Actions/test-ratchet` instead: its `report` job gates the
+`ubuntu-latest-py3.15` cell against the floor committed in
+`.github/ci-thresholds.json`, a floor that only rises, comments on the pull
+request, and on a push to `main` commits the raised records with the
+`main-push` environment's deploy key.
 
 ### CI
 
 | Workflow | What it does |
 | --- | --- |
-| `tests` | Every pull request and every push to `main` not limited to Markdown, `LICENSE` or `.gitignore`, like `lint` and `types`, so each commit gets one run. pytest across every OS × Python pair, serially and then across pytest-xdist workers (`-n auto`), each with git-filter-repo installed and required, plus a single-run coverage job — the matrix would otherwise report the same coverage number once per pair — and the `perf` instruction-count gate below. |
+| `tests` | Every pull request and every push to `main` not limited to Markdown, `LICENSE` or `.gitignore`, like `lint` and `types`, so each commit gets one run. `Nitjsefnie-Actions/test-ratchet`'s `plan`, `test` and `report` jobs: pytest across every OS × Python pair, serially (`-n 0`) and then across pytest-xdist workers, each with coverage measured and git-filter-repo installed and required, then `report`, which gates one cell's coverage against its floor; plus the `perf` instruction-count gate below. |
 | `lint` / `types` | pylint + pycodestyle, and pyright. The `pycodestyle` job, a required check, also runs `Nitjsefnie-Actions/freshness`: it fails a pull request whose head lacks a commit of the default branch that touches a file a required check reads. |
 | `codeql` | Security analysis of the Python package and the workflows (`actions`). Findings go to the Security tab, never the build. Runs on every push to any branch, whatever files it touches, and on fork pull requests; a pull request from this repository skips it, as its head's push already published `analyze (python)`. Weekly cron on top of push, because a query published today would otherwise only ever run against files touched after it shipped. |
 | `audit` | `Nitjsefnie-Actions/dependency-audit`: `pip-audit` over every requirements manifest, each audited alone, each of which hash-pins its tool's full transitive tree. A push to any branch and every pull request run it, and `workflow_call` lets another workflow call it as a job. **Daily** cron: this answers "is a version we froze months ago still safe", and that answer changes with no commit here to hang it on. |
@@ -91,7 +85,8 @@ an informational report on the coverage of their changed lines
 | `pr gate` | `Nitjsefnie-Actions/pr-gate`: checks a pull-request description against `.github/PULL_REQUEST_TEMPLATE.md` and its assigned issues, plus commit attribution and Conventional Commits subjects. |
 | `comment share` | `Nitjsefnie-Actions/comment-ratchet`: gates each tracked source file's comment share (target 15%) against `.github/comment-share.json`; the default branch commits its own tightened records. |
 | `size baseline` | `Nitjsefnie-Actions/size-ratchet`: gates file line counts against per-type ceilings and `.github/size-baseline.json`, and budgets the `tests/` tree's total; the default branch commits its own records. |
-| `ratchet push` | After a green `tests` push run on `main`, commits the raised coverage floor and the lowered performance budget that run staged as artifacts, with the `main-push` environment's deploy key. It checks out no code and runs nothing from the tree, and drops the change when `main` has moved on anything but the records. |
+| `test-ratchet comment` | test-ratchet's `report` after a `tests` run of a fork's or Dependabot's pull request (a fork's own run cannot comment): it writes the coverage comment from that run's artifacts, checking out and running nothing from the pull request. |
+| `ratchet push` | After a green `tests` push run on `main`, commits the lowered performance budget that run staged as an artifact, with the `main-push` environment's deploy key. It checks out no code and runs nothing from the tree, and drops the change when `main` has moved on anything but the records. |
 | `pin test screen` | `Nitjsefnie-Actions/pin-guard`: lists test lines that assert on a pinned dependency version as review comments; not a gate. |
 
 **The performance gate counts instructions, never time.** The `tests`
