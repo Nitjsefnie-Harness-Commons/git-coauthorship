@@ -30,6 +30,7 @@
 # Resolved for every platform on Python 3.14; regenerate with the command
 # below, then keep the `-r` line above the pin:
 #   grep -oE '^coverage==[^ ]+' requirements-test.txt | uv pip compile - --universal --generate-hashes --no-annotate --no-header --no-emit-package pip --python-version 3.14
+# Then re-derive the ignore list in .github/dependabot.yml.
 -r requirements-filter-repo.txt
 coverage==7.18.0 \
     --hash=sha256:019291ddc4e663c4e3c9ca2e93b4928333d117019c9760b827b287dd8f88e1c2 \

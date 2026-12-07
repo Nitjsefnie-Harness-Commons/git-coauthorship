@@ -5,6 +5,7 @@
 #
 # Resolved for every platform on Python 3.14; regenerate with:
 #   grep -oE '^zizmor==[^ ]+' requirements-zizmor.txt | uv pip compile - --universal --generate-hashes --no-annotate --no-header --no-emit-package pip --python-version 3.14
+# Then re-derive the ignore list in .github/dependabot.yml.
 zizmor==1.33.1 \
     --hash=sha256:05d49c0ba1ba20531b1abe24d839dac3a6d5600d81944547015195d7cfccf336 \
     --hash=sha256:0927b0f2f86d67a98444ae7fe2529963e29ffc3acff73e588f479f33361c926c \
