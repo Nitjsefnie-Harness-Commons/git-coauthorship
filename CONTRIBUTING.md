@@ -29,7 +29,7 @@ Only these scopes are used:
 |---|---|
 | `reauthor` | `git_coauthorship/reauthor.py` and the `reauthor` command |
 | `author-stats` | `git_coauthorship/author_stats.py` and the `author-stats` command |
-| `harness` | the test machinery: `run_tests.py` and `tests/_util.py` |
+| `harness` | the test machinery: `tests/conftest.py` and `tests/_util.py` |
 | `package` | `pyproject.toml`, the package's `__version__` and packaging |
 | `deps` | a version bump of any other pinned dependency or action |
 | `deps-dev` | a version bump in `requirements-dev.txt`, the lint and type toolchain |
