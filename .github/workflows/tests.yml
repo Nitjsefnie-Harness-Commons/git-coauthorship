@@ -7,7 +7,8 @@ name: tests
 # reason these moved into a public wheel.
 #
 # The tools are stdlib-only on purpose, so the suites exercise the checkout
-# directly. The one install in the `suites` job is git-filter-repo;
+# directly, under pytest serially and then across pytest-xdist workers. The
+# `suites` job installs requirements-test.txt, git-filter-repo included;
 # GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1 makes a leg without it fail rather
 # than skip the rewrite tests.
 
@@ -54,14 +55,20 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
-      - name: Install git-filter-repo
-        run: python -m pip install --require-hashes -r requirements-filter-repo.txt
+      - name: Install the test toolchain
+        run: python -m pip install --require-hashes -r requirements-test.txt
 
-      - name: Run every git-coauthorship suite
+      - name: Run every test
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO: "1"
-        run: python run_tests.py
+        run: python -m pytest tests/ -v -ra
+
+      - name: Run every test across pytest-xdist workers
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO: "1"
+        run: python -m pytest -n auto tests/ -v -ra
 
   wheel:
     # Proves the published artifact, not just the checkout: an import that
@@ -134,41 +141,25 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO: "1"
-        # Each suite in its OWN subprocess, then combined, as run_tests.py
-        # runs them: another execution shape would report coverage for a
-        # program nobody runs. .coveragerc measures the tools the suites
-        # start as child processes too. A failing suite does not fail this
-        # job: the suites job above owns that verdict, and the gate below is
-        # about how much code was reached.
+        # One serial pytest run, then combined; .coveragerc measures the tools
+        # the tests start as child processes too. A failing test does not
+        # fail this job: the suites job owns that verdict, and a failing test
+        # still ran the lines it reached. A run that stopped (exit 2 to 5; 5
+        # is no test collected) or passed no test measured no program, so it
+        # fails here rather than report a number.
         run: |
-          shopt -s nullglob
-          suites=(tests/test_*.py)
-          if [ "${#suites[@]}" -eq 0 ]; then
-            echo "no suites found — refusing to report 0% as a pass" >&2
+          status=0
+          python -m coverage run --rcfile=.coveragerc --parallel-mode --source=git_coauthorship \
+            -m pytest tests/ -ra --junitxml="$RUNNER_TEMP/junit.xml" || status=$?
+          if [ "$status" -gt 1 ]; then
+            echo "pytest exited $status (5: no test collected) — refusing to report coverage" >&2
             exit 1
           fi
-          failed=0
-          for suite in "${suites[@]}"; do
-            echo "::group::$suite"
-            if ! python -m coverage run --rcfile=.coveragerc --parallel-mode --source=git_coauthorship "$suite"; then
-              echo "  (suite did not pass; its coverage still counts)"
-              failed=$(( failed + 1 ))
-            fi
-            echo "::endgroup::"
-          done
-
-          # A FAILING suite is fine here — the suites job above owns that
-          # verdict, and a test that fails still executed the lines it
-          # reached. Every suite failing is a different thing: it means
-          # nothing ran, and the number below would describe no program at
-          # all. That is not a low coverage result to gate on, it is a broken
-          # job.
-          if [ "$failed" -eq "${#suites[@]}" ]; then
-            echo "every one of the ${#suites[@]} suites failed — refusing to" >&2
-            echo "report a coverage number for a program that did not run." >&2
+          passed="$(python -c 'import sys, xml.etree.ElementTree as E; s = E.parse(sys.argv[1]).getroot().find("testsuite"); print(int(s.get("tests")) - sum(int(s.get(k)) for k in ("errors", "failures", "skipped")))' "$RUNNER_TEMP/junit.xml")"
+          if [ "$passed" -eq 0 ]; then
+            echo "no test passed — refusing to report coverage for a program that did not run" >&2
             exit 1
           fi
-
           python -m coverage combine
 
       - name: Coverage summary
