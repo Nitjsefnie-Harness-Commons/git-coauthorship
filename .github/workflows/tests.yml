@@ -65,6 +65,7 @@ jobs:
         run: python -m pytest tests/ -v -ra
 
       - name: Run every test across pytest-xdist workers
+        if: ${{ !cancelled() }}
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO: "1"
@@ -152,7 +153,7 @@ jobs:
           python -m coverage run --rcfile=.coveragerc --parallel-mode --source=git_coauthorship \
             -m pytest tests/ -ra --junitxml="$RUNNER_TEMP/junit.xml" || status=$?
           if [ "$status" -gt 1 ]; then
-            echo "pytest exited $status (5: no test collected) — refusing to report coverage" >&2
+            echo "pytest exited $status (2 interrupted, 3 internal error, 4 usage error, 5 no test collected) — refusing to report coverage" >&2
             exit 1
           fi
           passed="$(python -c 'import sys, xml.etree.ElementTree as E; s = E.parse(sys.argv[1]).getroot().find("testsuite"); print(int(s.get("tests")) - sum(int(s.get(k)) for k in ("errors", "failures", "skipped")))' "$RUNNER_TEMP/junit.xml")"
