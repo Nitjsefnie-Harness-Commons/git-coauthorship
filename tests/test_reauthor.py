@@ -52,7 +52,7 @@ def _reauthor(d, *args, env=None, code=0, log=None):
     return r
 
 
-def test_a_filter_repo_missing_or_beside_git_fails_only_when_ci_requires_it(_tmp):
+def test_a_filter_repo_missing_or_beside_git_fails_only_when_ci_requires_it():
     """_require_filter_repo (absent) and bare_env (found beside git) skip unless the variable is 1; None removes it."""
     for value, want in ((None, _util.Skipped), ("", _util.Skipped), ("0", _util.Skipped), ("1", AssertionError)):
         for check, which in ((_require_filter_repo, {"side_effect": ["git", None]}), (_util.bare_env, {"return_value": "/x/git"})):
@@ -65,7 +65,7 @@ def test_a_filter_repo_missing_or_beside_git_fails_only_when_ci_requires_it(_tmp
                 raise AssertionError((check.__name__, value))
 
 
-def test_rewrite_identity_rejects_an_unknown_field(_tmp):
+def test_rewrite_identity_rejects_an_unknown_field():
     """The field name is interpolated straight into generated callback source,
     so an unvetted value would be an injection point, not just a typo."""
     try:
@@ -179,7 +179,7 @@ def test_failed_filter_repo_still_restores_remote_and_upstream(tmp):
     assert _out(d, "config", "--get", "branch.main.remote") == "origin"
 
 
-def test_restore_configuration_failure_is_not_silenced(_tmp):
+def test_restore_configuration_failure_is_not_silenced():
     def refuse_unset(args, **_kwargs):
         """No git runs, so nothing reaches a real repository."""
         return subprocess.CompletedProcess(args, 0 if "--add" in args else 9, b"", b"denied")
@@ -207,7 +207,7 @@ def test_each_identity_pass_matches_and_writes_only_its_own_field(tmp):
         assert _util.idents(d) == want, (args, _util.idents(d))
 
 
-def test_older_inherit_pattern_is_configurable(_tmp):
+def test_older_inherit_pattern_is_configurable():
     """The historical Opus boundary heuristic is policy, not a universal git
     fact. Callers must be able to choose which existing trailer propagates."""
     kimi, default = "Co-Authored-By: Kimi K3 <noreply@kimi.com>", "Co-Authored-By: Default Agent <agent@example.com>"
@@ -217,7 +217,7 @@ def test_older_inherit_pattern_is_configurable(_tmp):
             assert _RA.build_mapping(list(trailers), 0, None, default, inherit_pattern=pattern)["gap"] == want, pattern
 
 
-def test_parse_when_accepts_epoch_and_iso8601_forms(_tmp):
+def test_parse_when_accepts_epoch_and_iso8601_forms():
     assert [_RA.parse_when(s) for s in ("1704067200.9", "2024-01-01T00:00:00Z", "2024-01-01T00:00:00")] == [1704067200] * 3
 
 
@@ -496,7 +496,7 @@ def test_recent_with_older_tags_only_the_newest_n(tmp):
         assert _trailers(d, "--reverse") == ["" if between else f"{X}\n", anchor, f"{X}\n" if n == 1 else recent, recent], (n, between)
 
 
-def test_build_mapping_tags_the_newest_n_of_a_newest_first_list(_tmp):
+def test_build_mapping_tags_the_newest_n_of_a_newest_first_list():
     """build_mapping's recent slice, its skip of trailered commits and --between's anchoring, without the rebase."""
     with mock.patch.object(_RA, "get_all_trailers", lambda: {"c": "T"}):
         for n, want in ((1, {"d": "R", "b": "O", "a": "O"}), (2, {"d": "R", "b": "O", "a": "O"}), (3, {"d": "R", "b": "R", "a": "O"})):
@@ -506,18 +506,10 @@ def test_build_mapping_tags_the_newest_n_of_a_newest_first_list(_tmp):
             assert set(_RA.build_mapping(list("edcba"), n, "R", "O", between=True)) == set(want), (n, have)
 
 
-def test_a_trailer_block_missing_from_its_message_is_refused(_tmp):
+def test_a_trailer_block_missing_from_its_message_is_refused():
     """Writing around a block the message lacks would garble the message."""
     try:
         _util.load(os.path.join(_util.SCRIPTS, "_trailers.py")).with_trailer("one\n", "Key: v\n", X)
     except ValueError:
         return
     raise AssertionError("with_trailer wrote around a block the message does not hold")
-
-
-def main():
-    return _util.runner(_util.collect(globals()), tmp_prefix="reauthor_")
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

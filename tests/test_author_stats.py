@@ -21,7 +21,7 @@ def _invoke(*args):
     return _util.call_main(_AS.main, ["author-stats", *args])
 
 
-def test_tally_authors_counts_per_name_and_email(_tmp):
+def test_tally_authors_counts_per_name_and_email():
     """Keying on name alone would merge two distinct identities."""
     for pairs, want in (([], {}), ([("Alex", "a@work.com"), ("Alex", "a@home.com"), ("Alex", "a@work.com")],
                                    {"Alex <a@work.com>": 2, "Alex <a@home.com>": 1})):
@@ -86,7 +86,7 @@ def test_bot_gaps_are_counted_and_marked_but_only_a_human_gap_fails(tmp):
     assert hashes[1][:9] not in section and "second lower-case trailer" not in section, output
 
 
-def test_a_bot_is_a_bot_name_with_a_bot_noreply_address(_tmp):
+def test_a_bot_is_a_bot_name_with_a_bot_noreply_address():
     """A member, then one near miss per part of the rule. The predicate is
     called directly: a non-ASCII `--author` would test the host's argv
     encoding, not the rule."""
@@ -101,11 +101,3 @@ def test_a_bot_is_a_bot_name_with_a_bot_noreply_address(_tmp):
             ("dependabot[bot]", "42+dependabot[bot]@users.noreply.g\u0131thub.com", False),
             ("dependabot[bot]", "42+dependabot[bot]@users.noreply.github.com.example", False)):
         assert _AS.is_bot_author(name, email) is bot, (name, email)
-
-
-def main():
-    return _util.runner(_util.collect(globals()), tmp_prefix="authorstats_")
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
