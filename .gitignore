@@ -62,6 +62,7 @@
 !/.github/scripts/perf_reauthor_mapping.py
 !/.github/scripts/ratchet_thresholds.py
 !/.github/scripts/test_conflict_markers.py
+!/.github/scripts/test_dependabot_directories.py
 !/.github/scripts/test_workflow_reader.py
 !/.github/scripts/test_gate_list.py
 !/.github/scripts/test_gate_wait.py
