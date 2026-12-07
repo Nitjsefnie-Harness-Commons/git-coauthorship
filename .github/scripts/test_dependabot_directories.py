@@ -32,7 +32,7 @@ GLOB = re.compile(r"[*?\[\]{}]")
 
 
 def normalise(directory: str) -> str:
-    """Dependabot strips leading slashes and resolves `.` and `..`."""
+    """This suite's rule, not a claim about Dependabot: leading slashes dropped, `.` and `..` collapsed."""
     return posixpath.normpath("/" + directory.lstrip("/"))
 
 
@@ -86,9 +86,29 @@ def build_context(workflow: str) -> str:
     """The directory the perf job's single `docker build` reads its Dockerfile from."""
     builds = [shlex.split(line) for step in yml.workflow_steps(workflow, "tests.yml")["perf"]
               for line in (step["run"] or "").splitlines() if line.startswith("docker build ")]
-    if len(builds) != 1 or any(word in ("-f", "--file") or word.startswith("--file=") for word in builds[0]):
+    # Any `f` in a single-dash word covers -fX, -f=X and a cluster such as -qf; -tfoo over-refuses.
+    if len(builds) != 1 or any(word.startswith("--file") or re.fullmatch(r"-(?!-).*f.*", word) for word in builds[0]):
         raise WorkflowError(f"expected one `docker build` without --file, found {builds}")
     return builds[0][-1]
+
+
+def digest_dockerfile(workflow: str) -> str:
+    """The file the perf job's one `image="$(sed -n 's/^FROM //p' FILE)"` step reads, as a token."""
+    reads = [line for step in yml.workflow_steps(workflow, "tests.yml")["perf"]
+             for line in (step["run"] or "").splitlines() if "s/^FROM //p" in line]
+    command = re.fullmatch(r'\s*\w+="\$\((.*)\)"\s*', reads[0]) if len(reads) == 1 else None
+    words = shlex.split(command[1]) if command else []
+    if len(words) != 4 or words[:3] != ["sed", "-n", "s/^FROM //p"]:
+        raise WorkflowError(f"expected one `sed -n 's/^FROM //p' FILE` digest read, found {reads}")
+    return words[3]
+
+
+PERF_JOB = "jobs:\n  perf:\n    steps:\n      - name: build\n        run: |\n"
+DIGEST_READ = "sed -n 's/^FROM //p'"
+
+
+def digest_step(path: str) -> str:
+    return f"          image=\"$({DIGEST_READ} {path})\"\n"
 
 
 PIP = "  - package-ecosystem: pip\n    directory: \"/\"\n"
@@ -115,8 +135,8 @@ class Invariant(unittest.TestCase):
         tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--error-unmatch", "--", dockerfile],
                                  capture_output=True, text=True, check=False)
         self.assertEqual(tracked.returncode, 0, tracked.stderr)
-        # The step that reads the pinned digest names the same file the build does.
-        self.assertTrue(any(dockerfile in (step["run"] or "") for step in yml.workflow_steps(workflow, "tests.yml")["perf"]))
+        # The step that reads the pinned digest reads the file the build does.
+        self.assertEqual(digest_dockerfile(workflow), dockerfile)
 
 
 class Reader(unittest.TestCase):
@@ -184,15 +204,36 @@ class Reader(unittest.TestCase):
                     updates(text)
 
     def test_the_perf_jobs_docker_build_is_read_and_a_shape_that_hides_the_context_is_refused(self) -> None:
-        job = "jobs:\n  perf:\n    steps:\n      - name: build\n        run: |\n"
-        self.assertEqual(build_context(job + "          docker build --tag t docker/perf\n"), "docker/perf")
+        for name, line in {"plain": "docker build --tag t docker/perf", "-q": "docker build -q --tag t docker/perf",
+                           "--force-rm": "docker build --force-rm --tag t docker/perf"}.items():
+            with self.subTest(name):
+                self.assertEqual(build_context(PERF_JOB + f"          {line}\n"), "docker/perf")
         for name, run in {"none": "          echo hi\n",
                           "twice": "          docker build a\n          docker build b\n",
                           "--file": "          docker build --file other.Dockerfile --tag t docker/perf\n",
                           "-f": "          docker build -f other --tag t docker/perf\n",
-                          "--file=": "          docker build --file=other --tag t docker/perf\n"}.items():
+                          "--file=": "          docker build --file=other --tag t docker/perf\n",
+                          "-fX": "          docker build -fother.Dockerfile --tag t docker/perf\n",
+                          "-f=X": "          docker build --tag t -f=x docker/perf\n",
+                          "-qf X": "          docker build -qf other --tag t docker/perf\n"}.items():
             with self.subTest(name), self.assertRaises(WorkflowError):
-                build_context(job + run)
+                build_context(PERF_JOB + run)
+
+    def test_the_digest_step_reads_exactly_the_file_it_names_and_any_other_shape_is_refused(self) -> None:
+        for path in ("docker/perf/Dockerfile", "docker/perf/Dockerfile.old", "docker/perf/Dockerfile/x", "Dockerfile"):
+            with self.subTest(path):
+                self.assertEqual(digest_dockerfile(PERF_JOB + digest_step(path)), path)
+        for name, run in {"none": "          echo hi\n",
+                          "twice": digest_step("a") + digest_step("b"),
+                          "two files": f"          image=\"$({DIGEST_READ} a b)\"\n",
+                          "piped": f"          image=\"$({DIGEST_READ} a | head -n 1)\"\n",
+                          "not an assignment": f"          {DIGEST_READ} a\n",
+                          "substitution that is no assignment": f"          echo \"$({DIGEST_READ} a)\"\n",
+                          "command after the assignment": f"          image=\"$({DIGEST_READ} a)\"; cat b\n",
+                          "other option": "          image=\"$(sed -i 's/^FROM //p' a)\"\n",
+                          "another script": "          image=\"$(sed -n 's/^FROM //p;p' a)\"\n"}.items():
+            with self.subTest(name), self.assertRaises(WorkflowError):
+                digest_dockerfile(PERF_JOB + run)
 
 
 if __name__ == "__main__":
