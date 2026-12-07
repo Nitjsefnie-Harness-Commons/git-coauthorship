@@ -218,7 +218,7 @@ class Steps(unittest.TestCase):
         script.write_text(publish.step_run(lists.read(workflow), step), encoding="utf-8")
         env = dict(os.environ, PATH=f"{self.root / 'bin'}{os.pathsep}{os.environ['PATH']}",
                    STUB_LOG=str(self.log), GITHUB_STEP_SUMMARY=str(self.root / "summary"),
-                   REPO="owner/repo", **environ)
+                   GIT_COAUTHORSHIP_REPO="owner/repo", **environ)
         return subprocess.run(["bash", "-e", str(script)], cwd=self.root, env=env,
                               capture_output=True, text=True, check=False)
 
@@ -227,7 +227,8 @@ class Steps(unittest.TestCase):
             if self.log.exists() else []
 
     def test_the_tag_is_created_as_a_tag_object_then_its_ref(self) -> None:
-        done = self.run_step("tag.yml", "Create the tag", TAG="v1.2.0", SHA="ab" * 20)
+        done = self.run_step("tag.yml", "Create the tag", GIT_COAUTHORSHIP_TAG="v1.2.0",
+                             GIT_COAUTHORSHIP_SHA="ab" * 20)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.calls(), [
             ["gh", "api", "--method", "POST", "repos/owner/repo/git/tags", "-f", "tag=v1.2.0",
@@ -241,13 +242,15 @@ class Steps(unittest.TestCase):
         for tag, sha in (("v1.2.0\nx", "ab" * 20), ("v1.2.0;x", "ab" * 20), ("1.2.0", "ab" * 20),
                          ("v1.2.0", "ab" * 19), ("v1.2.0", "ab" * 20 + "\n"), ("v1.2.0", "AB" * 20)):
             with self.subTest(tag=tag, sha=sha):
-                done = self.run_step("tag.yml", "Create the tag", TAG=tag, SHA=sha)
+                done = self.run_step("tag.yml", "Create the tag",
+                                     GIT_COAUTHORSHIP_TAG=tag, GIT_COAUTHORSHIP_SHA=sha)
                 self.assertEqual(done.returncode, 1, done.stdout)
                 self.assertIn("Refusing to tag", done.stderr)
                 self.assertEqual(self.calls(), [])
 
     def test_a_failed_tag_object_creates_no_ref(self) -> None:
-        done = self.run_step("tag.yml", "Create the tag", TAG="v1.2.0", SHA="ab" * 20, STUB_FAIL="git/tags")
+        done = self.run_step("tag.yml", "Create the tag", GIT_COAUTHORSHIP_TAG="v1.2.0",
+                             GIT_COAUTHORSHIP_SHA="ab" * 20, STUB_FAIL="git/tags")
         self.assertEqual(done.returncode, 1, done.stdout)
         self.assertEqual([call[4] for call in self.calls()], ["repos/owner/repo/git/tags"])
 
@@ -258,7 +261,7 @@ class Steps(unittest.TestCase):
             with self.subTest(event=event):
                 self.log.unlink(missing_ok=True)
                 done = self.run_step("tag.yml", "Wait for the gates on this commit",
-                                     GITHUB_EVENT_NAME=event, SHA="ab" * 20)
+                                     GITHUB_EVENT_NAME=event, GIT_COAUTHORSHIP_SHA="ab" * 20)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual(self.calls(), [["python3", ".github/scripts/gate_wait.py", "--repo", "owner/repo",
                                                  "--sha", "ab" * 20, *own, *extra]])

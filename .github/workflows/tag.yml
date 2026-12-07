@@ -98,10 +98,10 @@ jobs:
         id: existing
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-          REPO: ${{ github.repository }}
+          GIT_COAUTHORSHIP_TAG: ${{ steps.version.outputs.tag }}
+          GIT_COAUTHORSHIP_REPO: ${{ github.repository }}
           # The branch tip before this push; empty on a dispatch.
-          BEFORE: ${{ github.event.before }}
+          GIT_COAUTHORSHIP_BEFORE: ${{ github.event.before }}
         # An existing tag on a push that left __version__ unchanged means it
         # shipped: green here, later steps skip. Any other existing tag (a
         # push that set a shipped version, a dispatch) is a mistaken edit or
@@ -119,14 +119,14 @@ jobs:
         run: |
           gh_status=0
           response="$(gh api --include -H "Cache-Control: no-cache" \
-            "repos/$REPO/git/ref/tags/$TAG")" || gh_status=$?
+            "repos/$GIT_COAUTHORSHIP_REPO/git/ref/tags/$GIT_COAUTHORSHIP_TAG")" || gh_status=$?
           read -r _ http_status _ <<< "${response%%$'\n'*}"
           if [ "$gh_status" -ne 0 ]; then
             if [ "$http_status" = 404 ]; then
-              echo "$TAG is free"
+              echo "$GIT_COAUTHORSHIP_TAG is free"
               exit 0
             fi
-            echo "Could not tell whether $TAG exists (HTTP ${http_status:-none})." >&2
+            echo "Could not tell whether $GIT_COAUTHORSHIP_TAG exists (HTTP ${http_status:-none})." >&2
             exit 1
           fi
 
@@ -141,22 +141,22 @@ jobs:
                 python3 -c 'import git_coauthorship; print(git_coauthorship.__version__)')
           }
           if [ "$GITHUB_EVENT_NAME" = push ]; then
-            if ! before="$(version_at "$BEFORE")"; then
-              echo "Tag $TAG already exists, and __version__ could not be read at" >&2
-              echo "$BEFORE, the commit this push started from, so there is no" >&2
+            if ! before="$(version_at "$GIT_COAUTHORSHIP_BEFORE")"; then
+              echo "Tag $GIT_COAUTHORSHIP_TAG already exists, and __version__ could not be read at" >&2
+              echo "$GIT_COAUTHORSHIP_BEFORE, the commit this push started from, so there is no" >&2
               echo "telling whether this push re-set a version that has shipped." >&2
               exit 1
             fi
-            if [ "v$before" = "$TAG" ]; then
-              echo "$TAG already shipped and this push left __version__ unchanged;"
+            if [ "v$before" = "$GIT_COAUTHORSHIP_TAG" ]; then
+              echo "$GIT_COAUTHORSHIP_TAG already shipped and this push left __version__ unchanged;"
               echo "nothing to tag."
               echo "shipped=true" >> "$GITHUB_OUTPUT"
-              echo "\`$TAG\` already shipped; this push left \`__version__\` unchanged." \
+              echo "\`$GIT_COAUTHORSHIP_TAG\` already shipped; this push left \`__version__\` unchanged." \
                 >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
           fi
-          echo "Tag $TAG already exists — __version__ was set to a version" >&2
+          echo "Tag $GIT_COAUTHORSHIP_TAG already exists — __version__ was set to a version" >&2
           echo "that has already shipped. Bump it further, or delete that" >&2
           echo "tag and its release if it was cut in error." >&2
           exit 1
@@ -166,8 +166,8 @@ jobs:
         if: steps.existing.outputs.shipped != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ steps.version.outputs.sha }}
+          GIT_COAUTHORSHIP_REPO: ${{ github.repository }}
+          GIT_COAUTHORSHIP_SHA: ${{ steps.version.outputs.sha }}
         # A dispatch refuses a commit whose push run of this workflow ended
         # red: release.yml judges those checks, so it would refuse the tag.
         run: |
@@ -175,7 +175,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             refuse=(--refuse-failed release-readiness --refuse-failed tag)
           fi
-          python3 .github/scripts/gate_wait.py --repo "$REPO" --sha "$SHA" \
+          python3 .github/scripts/gate_wait.py --repo "$GIT_COAUTHORSHIP_REPO" --sha "$GIT_COAUTHORSHIP_SHA" \
             --exclude release-readiness --exclude tag "${refuse[@]}"
 
   tag:
@@ -194,45 +194,45 @@ jobs:
       - name: Create the tag
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          TAG: ${{ needs.release-readiness.outputs.tag }}
-          SHA: ${{ needs.release-readiness.outputs.sha }}
+          GIT_COAUTHORSHIP_REPO: ${{ github.repository }}
+          GIT_COAUTHORSHIP_TAG: ${{ needs.release-readiness.outputs.tag }}
+          GIT_COAUTHORSHIP_SHA: ${{ needs.release-readiness.outputs.sha }}
         # Annotated, not lightweight: it records who created it and when.
         # Both values come from a job that ran repository code, so they are
         # checked again here; -z anchors $ to the whole value.
         run: |
-          if ! printf '%s' "$TAG" | grep -qzE '^v[0-9]+\.[0-9]+\.[0-9]+([._a-z0-9-]*)$' ||
-             ! printf '%s' "$SHA" | grep -qzE '^[0-9a-f]{40}$'; then
-            echo "Refusing to tag: '$TAG' at '$SHA' is not a version tag at a commit." >&2
+          if ! printf '%s' "$GIT_COAUTHORSHIP_TAG" | grep -qzE '^v[0-9]+\.[0-9]+\.[0-9]+([._a-z0-9-]*)$' ||
+             ! printf '%s' "$GIT_COAUTHORSHIP_SHA" | grep -qzE '^[0-9a-f]{40}$'; then
+            echo "Refusing to tag: '$GIT_COAUTHORSHIP_TAG' at '$GIT_COAUTHORSHIP_SHA' is not a version tag at a commit." >&2
             exit 1
           fi
-          tag_object="$(gh api --method POST "repos/$REPO/git/tags" \
-            -f tag="$TAG" -f message="$TAG" -f object="$SHA" -f type=commit \
+          tag_object="$(gh api --method POST "repos/$GIT_COAUTHORSHIP_REPO/git/tags" \
+            -f tag="$GIT_COAUTHORSHIP_TAG" -f message="$GIT_COAUTHORSHIP_TAG" -f object="$GIT_COAUTHORSHIP_SHA" -f type=commit \
             -f "tagger[name]=github-actions[bot]" \
             -f "tagger[email]=41898282+github-actions[bot]@users.noreply.github.com" \
             --jq .sha)"
-          gh api --method POST "repos/$REPO/git/refs" \
-            -f ref="refs/tags/$TAG" -f sha="$tag_object" --silent
-          echo "Pushed $TAG at $SHA."
+          gh api --method POST "repos/$GIT_COAUTHORSHIP_REPO/git/refs" \
+            -f ref="refs/tags/$GIT_COAUTHORSHIP_TAG" -f sha="$tag_object" --silent
+          echo "Pushed $GIT_COAUTHORSHIP_TAG at $GIT_COAUTHORSHIP_SHA."
           {
-            echo "### Tagged \`$TAG\`"
+            echo "### Tagged \`$GIT_COAUTHORSHIP_TAG\`"
             echo
-            echo "Commit \`$SHA\`, after every check on it passed."
+            echo "Commit \`$GIT_COAUTHORSHIP_SHA\`, after every check on it passed."
             echo "\`release.yml\` builds and publishes the wheel from here."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Start the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-readiness.outputs.tag }}
-          REPO: ${{ github.repository }}
+          GIT_COAUTHORSHIP_TAG: ${{ needs.release-readiness.outputs.tag }}
+          GIT_COAUTHORSHIP_REPO: ${{ github.repository }}
         # release.yml's `push: tags: v*` fires for a tag a HUMAN pushes, not
         # for this GITHUB_TOKEN push. A second run fails if the first
         # published, else completes its draft; published assets never change.
         run: |
-          gh workflow run release.yml --repo "$REPO" --ref "$TAG"
-          echo "Dispatched release.yml against $TAG."
+          gh workflow run release.yml --repo "$GIT_COAUTHORSHIP_REPO" --ref "$GIT_COAUTHORSHIP_TAG"
+          echo "Dispatched release.yml against $GIT_COAUTHORSHIP_TAG."
           {
-            echo "\`release.yml\` dispatched against \`$TAG\`; it builds"
+            echo "\`release.yml\` dispatched against \`$GIT_COAUTHORSHIP_TAG\`; it builds"
             echo "and publishes the wheel and its checksums from there."
           } >> "$GITHUB_STEP_SUMMARY"

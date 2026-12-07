@@ -39,14 +39,14 @@ jobs:
       - name: Wait for the gates on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+          GIT_COAUTHORSHIP_REPO: ${{ github.repository }}
         # A ref publish would refuse ends here, not 45 minutes later.
         run: |
           case "${GITHUB_REF:-}" in
             refs/tags/*) ;;
             *) echo "Not a tag ref (${GITHUB_REF:-}); nothing to publish." >&2; exit 1 ;;
           esac
-          python3 .github/scripts/gate_wait.py --repo "$REPO" --sha "$(git rev-parse HEAD)" \
+          python3 .github/scripts/gate_wait.py --repo "$GIT_COAUTHORSHIP_REPO" --sha "$(git rev-parse HEAD)" \
             --exclude release-gates --exclude release-build --exclude release-publish
 
   release-build:
