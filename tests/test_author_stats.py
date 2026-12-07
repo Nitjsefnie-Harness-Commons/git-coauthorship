@@ -1,4 +1,4 @@
-"""Behavior and command-line coverage for :mod:`author_stats`."""
+"""Behavior and command-line tests for author_stats."""
 import os
 
 import _util

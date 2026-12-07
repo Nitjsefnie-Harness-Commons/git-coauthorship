@@ -125,9 +125,8 @@ def test_the_package_ships_every_tool(tmp):
 
 def test_a_tool_loaded_by_path_leaves_sys_path_and_sys_modules_as_it_found_them(tmp):
     """Loaded by path, a tool puts its directory on sys.path and imports its
-    siblings top-level; every suite shares one process, so each load undoes
-    both, failing or not, and gets siblings of its own."""
-    first = _util.load(_util.script("reauthor.py"))  # imports what it needs from the stdlib
+    siblings; each load undoes both, failing or not."""
+    first = _util.load(_util.script("reauthor.py"))  # first stdlib imports stay
     before = list(sys.path), set(sys.modules)
     second = _util.load(_util.script("reauthor.py"))
     assert (list(sys.path), set(sys.modules)) == before and second.with_trailer is not first.with_trailer
