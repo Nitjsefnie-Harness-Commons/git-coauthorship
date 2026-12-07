@@ -7,8 +7,9 @@ name: tests
 # reason these moved into a public wheel.
 #
 # The tools are stdlib-only on purpose, so the suites exercise the checkout
-# directly, under pytest serially and then across pytest-xdist workers. The
-# `suites` job installs requirements-test.txt, git-filter-repo included;
+# directly, through Nitjsefnie-Actions/test-ratchet's plan, test and report
+# jobs: each cell runs pytest serially and then across pytest-xdist workers.
+# The `test` job installs requirements-test.txt, git-filter-repo included;
 # GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1 makes a leg without it fail rather
 # than skip the rewrite tests.
 
@@ -35,12 +36,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  suites:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: plan
+        uses: Nitjsefnie-Actions/test-ratchet/plan@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
+        with:
+          tests: tests/**/test_*.py
+          times: .github/test-times.json
+          shards: 1
+
+  test:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.14", "3.15"]
+        shard: ${{ fromJSON(needs.plan.outputs.matrix).shard }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
 
@@ -60,19 +81,62 @@ jobs:
         run: python -m pip install --require-hashes -r requirements-test.txt
 
       - name: Run every test
+        uses: Nitjsefnie-Actions/test-ratchet/run@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO: "1"
-        run: python -m pytest tests/ -v -ra
+        with:
+          runner: pytest
+          tests: tests/**/test_*.py
+          times: .github/test-times.json
+          cell: ${{ matrix.os }}-py${{ matrix.python }}-serial
+          shard: ${{ matrix.shard }}
+          source: git_coauthorship
+          args: -n 0 -v -ra
 
       - name: Run every test across pytest-xdist workers
         # After a failed serial run, so one red leg shows both modes; not after
         # a failed install, which would only report the same failure twice.
         if: ${{ !cancelled() && steps.install.conclusion == 'success' }}
+        uses: Nitjsefnie-Actions/test-ratchet/run@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO: "1"
-        run: python -m pytest -n auto tests/ -v -ra
+        with:
+          runner: pytest
+          tests: tests/**/test_*.py
+          times: .github/test-times.json
+          cell: ${{ matrix.os }}-py${{ matrix.python }}
+          shard: ${{ matrix.shard }}
+          source: git_coauthorship
+          args: -v -ra
+
+  report:
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch && format('{0}-push', github.event.repository.default_branch) || '' }}
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: Nitjsefnie-Actions/test-ratchet/report@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
+        with:
+          github-token: ${{ github.token }}
+          cell: ubuntu-latest-py3.15
+          times: .github/test-times.json
+          # Any figure above the recorded `measured` raises the record, as the
+          # ratchet this replaced did.
+          hysteresis: '0'
+          push-key: ${{ secrets.MASTER_PUSH_DEPLOY_KEY }}
 
   wheel:
     # Proves the published artifact, not just the checkout: an import that
@@ -84,7 +148,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # As in `suites`: nothing here pushes.
+          # As in `test`: nothing here pushes.
           persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -108,132 +172,6 @@ jobs:
         with:
           name: wheel
           path: dist/*.whl
-
-  coverage:
-    # A JOB of its own, not steps in the matrix: coverage on every OS x
-    # Python pair would report the same number each time. One run, on the
-    # Python every single-interpreter job here pins, on the cheapest runner.
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # A pull request's merge commit and its first parent, the base it
-          # merged: the changed-lines report below diffs exactly that pair.
-          fetch-depth: 2
-          persist-credentials: false
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.15"
-          cache: pip
-          cache-dependency-path: |
-            requirements-test.txt
-            requirements-filter-repo.txt
-            requirements-diff-cover.txt
-
-      - name: Install the coverage toolchain
-        # git-filter-repo (included) is what the end-to-end rewrite tests skip
-        # without, so a missing one fails here, not as a lower number.
-        run: |
-          python -m pip install --require-hashes -r requirements-test.txt
-          git filter-repo --version
-
-      - name: Measure
-        id: measure
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-          GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO: "1"
-        # One serial pytest run, then combined; .coveragerc measures the tools
-        # the tests start as child processes too. A failing test does not
-        # fail this job: the suites job owns that verdict, and a failing test
-        # still ran the lines it reached. A run that stopped (exit 2 to 5; 5
-        # is no test collected) or passed no test measured no program, so it
-        # fails here rather than report a number.
-        run: |
-          status=0
-          python -m coverage run --rcfile=.coveragerc --parallel-mode --source=git_coauthorship \
-            -m pytest tests/ -ra --junitxml="$RUNNER_TEMP/junit.xml" || status=$?
-          if [ "$status" -gt 1 ]; then
-            echo "pytest exited $status (2 interrupted, 3 internal error, 4 usage error, 5 no test collected) — refusing to report coverage" >&2
-            exit 1
-          fi
-          passed="$(python -c 'import sys, xml.etree.ElementTree as E; s = E.parse(sys.argv[1]).getroot().find("testsuite"); print(int(s.get("tests")) - sum(int(s.get(k)) for k in ("errors", "failures", "skipped")))' "$RUNNER_TEMP/junit.xml")"
-          if [ "$passed" -eq 0 ]; then
-            echo "no test passed — refusing to report coverage for a program that did not run" >&2
-            exit 1
-          fi
-          python -m coverage combine
-
-      - name: Coverage summary
-        # Renders whether or not the gate below passes: a regression is
-        # actionable only if you see WHICH file lost lines, and digging that
-        # out of a scrolled CI log is the friction that gets a gate disabled.
-        if: ${{ !cancelled() && steps.measure.conclusion == 'success' }}
-        run: |
-          {
-            echo '### Coverage'
-            echo
-            python -m coverage report --format=markdown --precision=1
-          } >> "$GITHUB_STEP_SUMMARY"
-          python -m coverage xml -o coverage.xml
-
-      - name: Upload coverage.xml
-        if: ${{ !cancelled() && steps.measure.conclusion == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-xml
-          path: coverage.xml
-          if-no-files-found: error
-
-      - name: Coverage of changed lines (informational)
-        if: ${{ !cancelled() && steps.measure.conclusion == 'success' && github.event_name == 'pull_request' }}
-        # Information only: no --fail-under, and continue-on-error keeps a
-        # broken tool run from failing the job. HEAD^1 is the base this
-        # merge commit was built on, however far the base branch has moved.
-        continue-on-error: true
-        run: |
-          python -m pip install --require-hashes -r requirements-diff-cover.txt
-          diff-cover coverage.xml --compare-branch=HEAD^1 --format "markdown:$RUNNER_TEMP/changed-lines.md"
-          {
-            echo '### Coverage of changed lines (informational)'
-            echo
-            cat "$RUNNER_TEMP/changed-lines.md"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Coverage gate
-        if: ${{ !cancelled() && steps.measure.conclusion == 'success' }}
-        # A RATCHET, not a target. The floor is committed data in
-        # .github/ci-thresholds.json, and every green push to main raises it
-        # to the measured total minus 1.5 through ratchet-push.yml; nothing
-        # lowers it. An assignment's status is its substitution's, so an
-        # unreadable record fails this step instead of gating on "".
-        run: |
-          floor="$(python .github/scripts/ratchet_thresholds.py floor .github/ci-thresholds.json)"
-          python -m coverage report --fail-under="$floor" --precision=1
-
-      - name: Stage a raised floor
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        # Read-only here: ratchet-push.yml commits the staged record once
-        # this run is green. No artifact is the "no raise" answer.
-        run: |
-          out="$RUNNER_TEMP/ratchet-coverage"
-          measured="$(python -m coverage report --format=total --precision=1)"
-          python .github/scripts/ratchet_thresholds.py raise .github/ci-thresholds.json \
-            --measured "$measured" --out-dir "$out"
-          if [ -e "$out" ]; then
-            git rev-parse HEAD > "$out/base.txt"
-          fi
-
-      - name: Upload the raised floor
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ratchet-coverage
-          path: ${{ runner.temp }}/ratchet-coverage
-          if-no-files-found: ignore
-          retention-days: 1
 
   perf:
     # Instructions retired under callgrind, never wall time; perf_budget.py

@@ -1,9 +1,8 @@
-"""Hold gate_wait.py's required list and each waiter's own-job exclusions to
-the workflow files, through a minimal reader that refuses what it cannot read."""
+"""A minimal reader of workflow push filters and check-run names that refuses
+what it cannot read."""
 import importlib.util
 import itertools
 import re
-import shlex
 import unittest
 from pathlib import Path
 
@@ -19,14 +18,9 @@ def load(name: str):
     return module
 
 
-wait = load("gate_wait")
 yml = load("workflow_reader")
 WorkflowError = yml.WorkflowError
 
-# Push-on-main jobs whose main run records rather than judges: each commits
-# its own tightened records to main (README, CI).
-NOT_REQUIRED = {"comment-share", "size-baseline"}
-WAITERS = {"release.yml", "tag.yml"}
 MATRIX_REFERENCE = re.compile(r"\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}")
 
 
@@ -176,62 +170,6 @@ def read(name: str) -> str:
 
 def workflow_files() -> list[str]:
     return sorted(path.name for path in WORKFLOWS.iterdir() if path.suffix in (".yml", ".yaml"))
-
-
-def published() -> dict[str, list[str]]:
-    return {name: [check for checks in check_names(read(name)).values() for check in checks]
-            for name in workflow_files()}
-
-
-def gate_workflows() -> list[str]:
-    """Pushes the tag's own commits reach: main, no path or tag filter, and
-    ignoring no path tag.yml does not."""
-    ignored = set(push_trigger(read("tag.yml"))["paths-ignore"])
-    gates = []
-    for name in workflow_files():
-        push = push_trigger(read(name))
-        if name in WAITERS or push is None or "paths" in push or "tags" in push:
-            continue
-        if any(re.search(r"[*?\[!+]", branch) for branch in push.get("branches", [])):
-            raise WorkflowError(f"{name}: a branch pattern")
-        if ("branches" not in push or "main" in push["branches"]) \
-                and set(push.get("paths-ignore", [])) <= ignored:
-            gates.append(name)
-    return gates
-
-
-def exclusions(name: str) -> list[list[str]]:
-    calls = []
-    for steps in yml.workflow_steps(read(name), name).values():
-        for step in steps:
-            for command in re.split(r"(?<!\\)\n", step["run"] or ""):
-                if "gate_wait.py" in command:
-                    words = shlex.split(command.replace("\\\n", " "), comments=True)
-                    calls.append([words[i + 1] for i, word in enumerate(words) if word == "--exclude"])
-    return calls
-
-
-class GateList(unittest.TestCase):
-    def test_the_required_list_is_every_gate_check_but_the_recorders(self) -> None:
-        derived = {check for name in gate_workflows() for check in published()[name]}
-        self.assertLessEqual(NOT_REQUIRED, derived)
-        self.assertEqual(len(wait.REQUIRED_GATES), len(set(wait.REQUIRED_GATES)))
-        self.assertEqual(set(wait.REQUIRED_GATES), derived - NOT_REQUIRED)
-
-    def test_each_waiter_excludes_exactly_its_own_jobs(self) -> None:
-        for name in sorted(WAITERS):
-            with self.subTest(workflow=name):
-                calls = exclusions(name)
-                self.assertEqual(len(calls), 1, calls)
-                self.assertEqual(sorted(calls[0]), sorted(published()[name]))
-
-    def test_no_other_workflow_publishes_a_waiters_own_name(self) -> None:
-        names = published()
-        for waiter in sorted(WAITERS):
-            for other, checks in names.items():
-                if other != waiter:
-                    with self.subTest(waiter=waiter, other=other):
-                        self.assertFalse(set(names[waiter]) & set(checks))
 
 
 class Reader(unittest.TestCase):

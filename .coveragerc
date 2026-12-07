@@ -1,8 +1,8 @@
-# Read by `coverage run --rcfile=.coveragerc` in tests.yml's coverage job and
-# the README's coverage command, each around one serial pytest process. The
-# tests start reauthor.py and the package modules as child processes; `patch =
-# subprocess` starts the measurer in each of them, with the command line's
-# --parallel-mode and --source.
+# Read by `coverage run --rcfile=.coveragerc` in the README's coverage
+# command, around one serial pytest process. The tests start reauthor.py and
+# the package modules as child processes; `patch = subprocess` starts the
+# measurer in each of them, with the command line's --parallel-mode and
+# --source. test-ratchet's `run` in tests.yml replaces this `patch` with its own.
 
 [run]
 patch = subprocess
