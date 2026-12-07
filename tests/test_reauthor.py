@@ -59,7 +59,7 @@ def test_a_filter_repo_missing_or_beside_git_fails_only_when_ci_requires_it():
             with mock.patch.dict(os.environ, {} if value is None else {"GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO": value}, clear=True), mock.patch.object(shutil, "which", **which):
                 try:
                     check()
-                except BaseException as e:  # pytest's skip is no Exception: isinstance decides
+                except BaseException as e:  # a skip is a BaseException
                     assert isinstance(e, want), (check.__name__, value, e)
                     continue
                 raise AssertionError((check.__name__, value))
