@@ -70,6 +70,8 @@ def updates(text: str) -> list[tuple[str, list[str]]]:
         for directory in named:
             if GLOB.search(directory):
                 raise WorkflowError(f"{directory!r} is a glob, whose matches are not read here")
+            if "\\" in directory:
+                raise WorkflowError(f"{directory!r} holds a backslash, whose YAML escape is not decoded here")
         found.append((ecosystem, named))
         index = stop
     return found
@@ -191,6 +193,7 @@ class Reader(unittest.TestCase):
             "list at the key's own indent": head + "  - package-ecosystem: pip\n    directories:\n    - /x\n",
             "glob directory": head + "  - package-ecosystem: pip\n    directory: \"/*\"\n",
             "glob in directories": head + "  - package-ecosystem: pip\n    directories: [\"/**\"]\n",
+            "escaped dot": head + "  - package-ecosystem: docker\n    directory: \"/\\x2egithub/perf\"\n",
             "anchored value": head + "  - package-ecosystem: pip\n    directory: &d /x\n",
             "entry without an ecosystem": head + "  - directory: /x\n",
             "duplicate key": head + PIP + "    directory: /y\n",
