@@ -47,22 +47,13 @@ jobs:
             "repos/$GIT_COAUTHORSHIP_REPO/actions/runs/$GIT_COAUTHORSHIP_RUN_ID/artifacts" \
             --jq '.artifacts[] | select(.expired != true) | .name')"
           legs=""
-          for leg in coverage perf; do
+          for leg in perf; do
             if grep -qx "ratchet-$leg" <<< "$names"; then
               legs="$legs $leg"
               echo "$leg=true" >> "$GITHUB_OUTPUT"
             fi
           done
           echo "legs=${legs# }" >> "$GITHUB_OUTPUT"
-
-      - name: Download the coverage ratchet data
-        if: steps.list.outputs.coverage == 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ratchet-coverage
-          path: ${{ runner.temp }}/ratchet-data/coverage
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
 
       - name: Download the performance ratchet data
         if: steps.list.outputs.perf == 'true'
@@ -82,10 +73,10 @@ jobs:
           GIT_COAUTHORSHIP_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           GIT_COAUTHORSHIP_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
         run: |
-          declare -A record=([coverage]=.github/ci-thresholds.json [perf]=.github/perf-budgets.json)
-          declare -A change=([coverage]='raise the coverage floor' [perf]='lower the performance budget')
-          # Each leg's check of its new record (argv 1) against main's (argv 2): the closed schema, and no
-          # lower floor; for the budget, nothing changed but counts, none of them higher.
+          declare -A record=([perf]=.github/perf-budgets.json)
+          declare -A change=([perf]='lower the performance budget')
+          # Each leg's check of its new record (argv 1) against main's (argv 2): the closed schema, and
+          # nothing changed but counts, none of them higher.
           declare -A check=([perf]='
           import json, sys
           label = sys.argv[3]
@@ -104,24 +95,6 @@ jobs:
               sys.exit(f"{label}: refusing a record that changes more than the counts on main")
           if any(new[name] > old[name] for name in old):
               sys.exit(f"{label}: refusing a count above the one on main")
-          ' [coverage]='
-          import json, sys
-          label = sys.argv[3]
-          def floor(path):
-              try:
-                  doc = json.load(open(path, encoding="utf-8"))
-              except ValueError as error:
-                  sys.exit(f"{label}: refusing a record that is not JSON: {error}")
-              ok = type(doc) is dict and set(doc) == {"schema_version", "coverage"}
-              ok = ok and type(doc["schema_version"]) is int and doc["schema_version"] == 1
-              ok = ok and type(doc["coverage"]) is dict and set(doc["coverage"]) == {"python"}
-              python = doc["coverage"]["python"] if ok else None
-              ok = ok and type(python) is dict and set(python) == {"floor", "measured"}
-              if not (ok and all(type(v) in (int, float) and 0 <= v <= 100 for v in python.values())):
-                  sys.exit(f"{label}: refusing a record outside the schema")
-              return python["floor"]
-          if floor(sys.argv[1]) < floor(sys.argv[2]):
-              sys.exit(f"{label}: refusing a floor below the one on main")
           ')
           drop() {
             echo "::notice::Dropped: $1; the next main push stages its records afresh"

@@ -4,14 +4,15 @@
 # requirements-dev.txt says what Dependabot's bumps do and do not check.
 #
 # pytest runs the tests/ suites, and pytest-xdist runs them again across
-# worker processes (`-n auto`), as tests.yml's `suites` legs do;
+# worker processes (`-n auto`), as the README's suite commands do;
 # tests/conftest.py gives each test what it needs. The package itself is
-# stdlib-only on purpose. `coverage` is here for the gate in tests.yml, which
-# measures one serial pytest run and also calls `--format=markdown` and
-# `--fail-under` directly so the gate is a step of its own and the summary
-# still renders when it is red. The suites start the tools as child processes
-# of their own; .coveragerc's `patch = subprocess` (coverage 7.10 or later)
-# measures those too, each into a data file of its own until the combine.
+# stdlib-only on purpose. tests.yml's `test` cells install this file, and
+# test-ratchet's `run` then installs its own pinned pytest, pytest-xdist and
+# coverage over these; release.yml runs the suites with these pins. `coverage`
+# is here for the README's coverage command. The suites start the tools as
+# child processes of their own; .coveragerc's `patch = subprocess` (coverage
+# 7.10 or later) measures those too, each into a data file of its own until
+# the combine.
 # git-filter-repo comes in through requirements-filter-repo.txt: the
 # end-to-end rewrite tests skip without it, and tests.yml and release.yml make
 # a missing one a failure.
