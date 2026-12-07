@@ -19,9 +19,7 @@ updates:
       prefix: build
       include: scope
     # Bumps are checked only against the Python version, so pins that move
-    # together share one pull request. A group cannot lift a parent's bound
-    # (pylint's isort<10 refuses isort 10): regenerate with the manifest
-    # header's command.
+    # together share one pull request.
     groups:
       pip:
         patterns:
@@ -30,6 +28,44 @@ updates:
         applies-to: security-updates
         patterns:
           - "*"
+    # A group cannot lift a parent's bound, so each pin skips the update
+    # types a pinned parent's bound refuses whole (pylint's astroid<=4.4,
+    # isort<10), read from each manifest's installed metadata; a bound that
+    # refuses part of a type (packageurl-python<2 from 0.x) is not held.
+    # To take a held update, or a parent release that needs one,
+    # regenerate with the manifest header's command, then re-derive this
+    # list. With no `versions`, an ignore binds version updates only: a
+    # security update still proposes its fix.
+    ignore:
+      - dependency-name: astroid
+      - dependency-name: defusedxml
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: mccabe
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: charset-normalizer
+        update-types: ["version-update:semver-major"]
+      - dependency-name: cyclonedx-python-lib
+        update-types: ["version-update:semver-major"]
+      - dependency-name: idna
+        update-types: ["version-update:semver-major"]
+      - dependency-name: isort
+        update-types: ["version-update:semver-major"]
+      - dependency-name: license-expression
+        update-types: ["version-update:semver-major"]
+      - dependency-name: mdurl
+        update-types: ["version-update:semver-major"]
+      - dependency-name: msgpack
+        update-types: ["version-update:semver-major"]
+      - dependency-name: pluggy
+        update-types: ["version-update:semver-major"]
+      - dependency-name: py-serializable
+        update-types: ["version-update:semver-major"]
+      - dependency-name: pygments
+        update-types: ["version-update:semver-major"]
+      - dependency-name: sortedcontainers
+        update-types: ["version-update:semver-major"]
+      - dependency-name: urllib3
+        update-types: ["version-update:semver-major"]
 
   # Actions are SHA-pinned (jobs hold a repository token); without
   # Dependabot those pins never move.
