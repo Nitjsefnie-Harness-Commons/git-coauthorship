@@ -122,10 +122,3 @@ def test_the_package_ships_every_tool(tmp):
     for name in MODULES:
         assert (ROOT / PACKAGE / f"{name}.py").is_file(), name
 
-
-def main():
-    return _util.runner(_util.collect(globals()), tmp_prefix="pkgcontract_")
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

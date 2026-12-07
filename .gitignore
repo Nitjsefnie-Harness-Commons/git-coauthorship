@@ -38,7 +38,6 @@
 !/requirements-filter-repo.txt
 !/requirements-test.txt
 !/requirements-zizmor.txt
-!/run_tests.py
 !/setup.cfg
 
 # ─── .github/workflows ───
@@ -110,6 +109,7 @@
 # ─── tests ───
 !/tests/
 !/tests/_util.py
+!/tests/conftest.py
 !/tests/test_author_stats.py
 !/tests/test_package_contract.py
 !/tests/test_reauthor.py
