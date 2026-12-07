@@ -27,7 +27,8 @@ Each takes `--help`, and each reports its own version with `--version`.
 ## Development
 
 ```sh
-python3 run_tests.py                                             # the suite
+python3 -m pytest tests/                                         # the suite
+python3 -m pytest -n auto tests/                                 # the same, across pytest-xdist workers
 git ls-files -co --exclude-standard '*.py' | xargs pylint        # lint
 git ls-files -co --exclude-standard '*.py' | xargs pycodestyle   # lint
 pyright                                                          # types
@@ -38,7 +39,8 @@ actionlint .github/workflows/*.yml && zizmor .github/workflows/  # workflows
 `pip install --require-hashes -r requirements-dev.txt`, then the same with
 `requirements-test.txt` (one manifest per command), gets the hash-pinned
 toolchain CI runs, resolved for every platform on Python 3.14; each CI
-tool has its own `requirements-*.txt`.
+tool has its own `requirements-*.txt`. The suite commands need
+`requirements-test.txt`, which holds pytest and pytest-xdist.
 
 The end-to-end rewrite tests need git-filter-repo (`requirements-filter-repo.txt`
 holds it alone; `requirements-test.txt` includes it) and skip without it. With
@@ -49,19 +51,19 @@ Use `-co --exclude-standard`, not a bare `git ls-files`: a brand-new
 module is untracked until you stage it, and pylint would otherwise report
 a clean run over every file except the one you just wrote.
 
-Coverage, as the `tests` coverage job runs it:
+Coverage, as the `tests` coverage job measures it, less that job's check that
+the run finished and passed a test:
 
 ```sh
-for s in tests/test_*.py; do
-  python3 -m coverage run --rcfile=.coveragerc --parallel-mode --source=git_coauthorship "$s"
-done
+python3 -m coverage run --rcfile=.coveragerc --parallel-mode --source=git_coauthorship -m pytest tests/
 python3 -m coverage combine && python3 -m coverage report
 ```
 
-Each suite in its own subprocess, because that is what `run_tests.py`
-does — measuring a different execution shape than CI runs would report
+One serial pytest process runs every suite, because that is the run the job
+measures — measuring a different execution shape than CI runs would report
 coverage for a program nobody executes. `.coveragerc` sets
-`patch = subprocess`, so the tool processes the suites start count too,
+`patch = subprocess`, so the tool processes the tests start count too, each
+into a data file of its own until `coverage combine` merges them,
 and `requirements-test.txt` brings git-filter-repo, so the end-to-end
 rewrite tests run instead of skipping. The floor is committed data in
 `.github/ci-thresholds.json`, a ratchet under the measured total, not a
@@ -74,7 +76,7 @@ an informational report on the coverage of their changed lines
 
 | Workflow | What it does |
 | --- | --- |
-| `tests` | Every pull request and every push to `main` not limited to Markdown, `LICENSE` or `.gitignore`, like `lint` and `types`, so each commit gets one run. `run_tests.py` across every OS × Python pair, each with git-filter-repo installed and required, plus a single-run coverage job — the matrix would otherwise report the same coverage number once per pair — and the `perf` instruction-count gate below. |
+| `tests` | Every pull request and every push to `main` not limited to Markdown, `LICENSE` or `.gitignore`, like `lint` and `types`, so each commit gets one run. pytest across every OS × Python pair, serially and then across pytest-xdist workers (`-n auto`), each with git-filter-repo installed and required, plus a single-run coverage job — the matrix would otherwise report the same coverage number once per pair — and the `perf` instruction-count gate below. |
 | `lint` / `types` | pylint + pycodestyle, and pyright. The `pycodestyle` job, a required check, also runs `Nitjsefnie-Actions/freshness`: it fails a pull request whose head lacks a commit of the default branch that touches a file a required check reads. |
 | `codeql` | Security analysis of the Python package and the workflows (`actions`). Findings go to the Security tab, never the build. Runs on every push to any branch, whatever files it touches, and on fork pull requests; a pull request from this repository skips it, as its head's push already published `analyze (python)`. Weekly cron on top of push, because a query published today would otherwise only ever run against files touched after it shipped. |
 | `audit` | `Nitjsefnie-Actions/dependency-audit`: `pip-audit` over every requirements manifest, each audited alone, each of which hash-pins its tool's full transitive tree. A push to any branch and every pull request run it, and `workflow_call` lets another workflow call it as a job. **Daily** cron: this answers "is a version we froze months ago still safe", and that answer changes with no commit here to hang it on. |
