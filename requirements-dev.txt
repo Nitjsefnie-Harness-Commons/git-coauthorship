@@ -1,8 +1,9 @@
 # Lint / type toolchain, mirroring the house set. Versions and hashes pinned
 # for the full dependency tree, so a tool release cannot turn CI red on an
-# unchanged commit. The package and suites are standard-library only;
-# git-filter-repo is optional locally for a handful of end-to-end rewrite
-# tests (CI requires it) and is never installed by the wheel.
+# unchanged commit. The package is standard-library only, and the suites'
+# pytest is in requirements-test.txt; git-filter-repo is optional locally for
+# a handful of end-to-end rewrite tests (CI requires it) and is never
+# installed by the wheel.
 #
 # CI installs with --require-hashes. Dependabot bumps the versions and
 # hashes in grouped pull requests, one for version updates and one for
