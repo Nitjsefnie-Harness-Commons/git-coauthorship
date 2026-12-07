@@ -122,3 +122,22 @@ def test_the_package_ships_every_tool(tmp):
     for name in MODULES:
         assert (ROOT / PACKAGE / f"{name}.py").is_file(), name
 
+
+def test_a_tool_loaded_by_path_leaves_sys_path_and_sys_modules_as_it_found_them(tmp):
+    """Loaded by path, a tool puts its directory on sys.path and imports its
+    siblings top-level; every suite shares one process, so each load undoes
+    both, failing or not, and gets siblings of its own."""
+    first = _util.load(_util.script("reauthor.py"))  # imports what it needs from the stdlib
+    before = list(sys.path), set(sys.modules)
+    second = _util.load(_util.script("reauthor.py"))
+    assert (list(sys.path), set(sys.modules)) == before and second.with_trailer is not first.with_trailer
+    assert second.with_trailer("one\n", "", "Key: v") == "one\n\nKey: v\n"
+    Path(tmp, "sibling.py").write_text("", encoding="utf-8")
+    Path(tmp, "broken.py").write_text("import os, sys\nsys.path.insert(0, os.path.dirname(__file__))\n"
+                                      "import sibling\nraise ValueError\n", encoding="utf-8")
+    try:
+        _util.load(os.path.join(tmp, "broken.py"))
+    except ValueError:
+        assert (list(sys.path), set(sys.modules)) == before
+        return
+    raise AssertionError("broken.py loaded")

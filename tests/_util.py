@@ -33,12 +33,24 @@ def script(name):
 
 
 def load(path, name=None):
-    """Import a tool by path without running its __main__ block."""
+    """Import a tool by path without running its __main__ block.
+
+    A tool loaded by path puts its directory on sys.path and imports its
+    siblings top-level. Every suite shares one pytest process, so the load
+    undoes both, failing or not: each load gets siblings of its own, as each
+    suite did in a process of its own."""
     name = name or ("mod_" + os.path.splitext(os.path.basename(path))[0]
                     .replace("-", "_"))
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    path_before, modules_before, home = list(sys.path), set(sys.modules), os.path.dirname(os.path.abspath(path))
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.path[:] = path_before
+        for added in set(sys.modules) - modules_before:  # a stdlib module the tool imported first stays
+            if os.path.dirname(getattr(sys.modules[added], "__file__", None) or "") == home:
+                del sys.modules[added]
     return mod
 
 
