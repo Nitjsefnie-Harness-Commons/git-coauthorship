@@ -242,7 +242,7 @@ jobs:
 
   perf:
     # Instructions retired under callgrind, never wall time; perf_budget.py
-    # says what is counted. The count runs in the image .github/perf/Dockerfile
+    # says what is counted. The count runs in the image docker/perf/Dockerfile
     # pins, so the toolchain moves only with a commit; the steps around it
     # read no count and use the runner's tools.
     runs-on: ubuntu-24.04
@@ -261,7 +261,7 @@ jobs:
 
       - name: Build the perf image
         timeout-minutes: 10
-        run: docker build --tag git-coauthorship-perf .github/perf
+        run: docker build --tag git-coauthorship-perf docker/perf
 
       - name: Refuse an undeclared budget raise
         env:
@@ -276,7 +276,7 @@ jobs:
       - name: Measure in the perf image
         id: measure
         run: |
-          image="$(sed -n 's/^FROM //p' .github/perf/Dockerfile)"
+          image="$(sed -n 's/^FROM //p' docker/perf/Dockerfile)"
           case "$image" in *@sha256:*) ;; *) echo "the perf Dockerfile pins no digest: $image" >&2; exit 1 ;; esac
           # valgrind refuses Docker's near-unlimited open-file limit; paths inside are fixed, so counts compare.
           docker run --rm --ulimit nofile=65536:65536 --env "GIT_COAUTHORSHIP_PERF_IMAGE=$image" \
