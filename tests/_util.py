@@ -48,7 +48,9 @@ def load(path, name=None):
         spec.loader.exec_module(mod)
     finally:
         sys.path[:] = path_before
-        for added in set(sys.modules) - modules_before:  # a stdlib module the tool imported first stays
+        # A stdlib module the tool imported first stays. shortcut: flat
+        # siblings only, compare against the tool's tree once one has a package.
+        for added in set(sys.modules) - modules_before:
             if os.path.dirname(getattr(sys.modules[added], "__file__", None) or "") == home:
                 del sys.modules[added]
     return mod
