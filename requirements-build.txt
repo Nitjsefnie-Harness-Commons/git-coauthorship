@@ -9,6 +9,7 @@
 #
 # Resolved for every platform on Python 3.14; regenerate with:
 #   grep -oE '^(build|setuptools)==[^ ]+' requirements-build.txt | uv pip compile - --universal --generate-hashes --no-annotate --no-header --no-emit-package pip --python-version 3.14
+# Then re-derive the ignore list in .github/dependabot.yml.
 build==1.6.1 \
     --hash=sha256:51cc11666391ab6f092070437ac747002ff46f3e4113a3622177ee6b488bfc53 \
     --hash=sha256:ecd351a4be9d35a9eaaba244a7687143c9c7d4aea6ac964e7e7ddab20cbcf4e7

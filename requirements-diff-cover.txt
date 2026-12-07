@@ -7,6 +7,7 @@
 #
 # Resolved for every platform on Python 3.14; regenerate with:
 #   grep -oE '^diff-cover==[^ ]+' requirements-diff-cover.txt | uv pip compile - --universal --generate-hashes --no-annotate --no-header --no-emit-package pip --python-version 3.14
+# Then re-derive the ignore list in .github/dependabot.yml.
 chardet==7.7.0 \
     --hash=sha256:074a5b6efd46bd35059f53a3b385349e9b9e38111063c8d2c5b36923e2e07de6 \
     --hash=sha256:091f50d3567b1a066f797835ee5367dbcf3cb77c5e56993b3f61b28264b8e6f8 \

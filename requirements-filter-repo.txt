@@ -11,6 +11,7 @@
 #
 # Resolved for every platform on Python 3.14; regenerate with:
 #   grep -oE '^git-filter-repo==[^ ]+' requirements-filter-repo.txt | uv pip compile - --universal --generate-hashes --no-annotate --no-header --no-emit-package pip --python-version 3.14
+# Then re-derive the ignore list in .github/dependabot.yml.
 git-filter-repo==2.47.0 \
     --hash=sha256:2cd04929b9024e83e65db571cbe36aec65ead0cb5f9ec5abe42158654af5ad83 \
     --hash=sha256:411b27e68a080c07a69c233cb526dbc2d848b09a72f10477f4444dd0822cf290
