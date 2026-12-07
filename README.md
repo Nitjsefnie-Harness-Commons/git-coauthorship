@@ -52,10 +52,11 @@ module is untracked until you stage it, and pylint would otherwise report
 a clean run over every file except the one you just wrote.
 
 Coverage, as the `tests` coverage job measures it, less that job's check that
-the run finished and passed a test:
+the run finished and passed a test (its `-ra` and `--junitxml` options feed
+that check) and its `PYTHONDONTWRITEBYTECODE=1`:
 
 ```sh
-python3 -m coverage run --rcfile=.coveragerc --parallel-mode --source=git_coauthorship -m pytest tests/
+GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1 python3 -m coverage run --rcfile=.coveragerc --parallel-mode --source=git_coauthorship -m pytest tests/
 python3 -m coverage combine && python3 -m coverage report
 ```
 
