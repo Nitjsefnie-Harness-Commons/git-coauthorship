@@ -1,10 +1,8 @@
-# git-filter-repo alone, for every job that runs the suites: the end-to-end
-# rewrite tests skip without it, and tests.yml and release.yml set
-# GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1 so a leg without it fails instead of
-# skipping. Its own manifest, because requirements-test.txt also pins coverage,
-# which the `suites` legs do not need; requirements-test.txt includes this
-# file, so the pin lives once. git-filter-repo is a test tool, never a
-# dependency of the package. It is one pure-Python wheel
+# git-filter-repo alone, included by requirements-test.txt, which every job
+# that runs the suites installs: the end-to-end rewrite tests skip without it,
+# and tests.yml and release.yml set GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1 so
+# a leg without it fails instead of skipping. git-filter-repo is a test tool,
+# never a dependency of the package. It is one pure-Python wheel
 # (py3-none-any), so these hashes hold on every OS and Python in the matrix.
 # CI installs with --require-hashes, and requirements-dev.txt says what
 # Dependabot's bumps do and do not check.
