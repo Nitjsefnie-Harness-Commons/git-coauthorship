@@ -61,7 +61,7 @@ updates:
   # a base with a libc6 newer than its own snapshot fails the build (apt exit
   # 100) and needs a newer base or a hand fix. 3.14 stays the line.
   - package-ecosystem: docker
-    directory: "/.github/perf"
+    directory: "/docker/perf"
     schedule:
       interval: weekly
       day: wednesday

@@ -96,7 +96,7 @@ workflow's `perf` job builds a fixed 20,000-commit history with
 declared workload under valgrind callgrind: `author-stats` over the whole
 history, and `reauthor --older`'s gap mapping, built as `main()` builds it
 and stopped before git-filter-repo rewrites anything. The count runs in the
-image `.github/perf/Dockerfile` builds: Python at a pinned digest, with
+image `docker/perf/Dockerfile` builds: Python at a pinned digest, with
 valgrind and git from the Debian snapshot that base image names as its own
 source, so the digest fixes every package. A toolchain change is therefore
 always a commit, Dependabot's digest bump included. When the bumped image
