@@ -35,8 +35,11 @@ updates:
     # A parent release that raises a pin's floor into a held range (a
     # pylint needing a newer astroid) opens a group pull request whose
     # install fails until the pins are regenerated with the manifest
-    # header's command; re-derive this list then. `update-types` ignores
-    # bind version updates only: a security update still proposes its fix.
+    # header's command. After any regeneration, re-derive this list from the
+    # manifests' installed metadata: a parent that raises a cap without
+    # raising its floor fails nothing and leaves the list wider than the
+    # bound. `update-types` ignores bind version updates only: a security
+    # update still proposes its fix.
     ignore:
       - dependency-name: astroid
         update-types: ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
