@@ -1,37 +1,34 @@
-# Test-only toolchain, pinned with hashes for the full dependency tree so a
+# Test toolchain, pinned with hashes for the full dependency tree so a
 # tool release cannot turn CI red on an unchanged commit (same reason as
 # requirements-dev.txt); CI installs with --require-hashes, and
 # requirements-dev.txt says what Dependabot's bumps do and do not check.
 #
-# The SUITE itself needs nothing: each tests/ suite is a script of plain
-# functions that tests/_util.py collects and runs, launched by
-# run_tests.py as its own subprocess, and the package is stdlib-only on
-# purpose. `coverage` is here for the gate in tests.yml, which also calls
-# `--format=markdown` and `--fail-under` directly so the gate is a step
-# of its own and the summary still renders when it is red.
-# git-filter-repo comes in through requirements-filter-repo.txt, which the
-# `suites` legs install on their own: the end-to-end rewrite tests skip
-# without it, and tests.yml makes a missing one a failure.
+# pytest runs the tests/ suites, and pytest-xdist runs them again across
+# worker processes (`-n auto`), as tests.yml's `suites` legs do;
+# tests/conftest.py gives each test what it needs. The package itself is
+# stdlib-only on purpose. `coverage` is here for the gate in tests.yml, which
+# measures one serial pytest run and also calls `--format=markdown` and
+# `--fail-under` directly so the gate is a step of its own and the summary
+# still renders when it is red. The suites start the tools as child processes
+# of their own; .coveragerc's `patch = subprocess` (coverage 7.10 or later)
+# measures those too, each into a data file of its own until the combine.
+# git-filter-repo comes in through requirements-filter-repo.txt: the
+# end-to-end rewrite tests skip without it, and tests.yml and release.yml make
+# a missing one a failure.
 #
-# Coverage runs each suite as its own subprocess with --parallel-mode and
-# then combines, because run_tests.py also runs each suite as its own
-# subprocess. Running them in one process would not be measuring the thing
-# CI actually runs. The suites start the tools as child processes of their
-# own; .coveragerc's `patch = subprocess` (coverage 7.10 or later) measures
-# those too, each into a data file of its own until the combine.
-#
-# There is deliberately NO pytest here: it cannot run the tests/ suites,
-# whose tests are plain functions taking helper arguments that pytest reads
-# as fixture requests. Nothing here serves the performance gate either:
-# tests.yml's perf job counts instructions with the valgrind its own image
-# (docker/perf/Dockerfile) installs and the stdlib-only
-# .github/scripts/perf_budget.py, installing no Python package.
+# Nothing here serves the performance gate: tests.yml's perf job counts
+# instructions with the valgrind its own image (docker/perf/Dockerfile)
+# installs and the stdlib-only .github/scripts/perf_budget.py, installing no
+# Python package.
 #
 # Resolved for every platform on Python 3.14; regenerate with the command
-# below, then keep the `-r` line above the pin:
-#   grep -oE '^coverage==[^ ]+' requirements-test.txt | uv pip compile - --universal --generate-hashes --no-annotate --no-header --no-emit-package pip --python-version 3.14
+# below, then keep the `-r` line above the pins:
+#   grep -oE '^(coverage|pytest|pytest-xdist)==[^ ]+' requirements-test.txt | uv pip compile - --universal --generate-hashes --no-annotate --no-header --no-emit-package pip --python-version 3.14
 # Then re-derive the ignore list in .github/dependabot.yml.
 -r requirements-filter-repo.txt
+colorama==0.4.6 ; sys_platform == 'win32' \
+    --hash=sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44 \
+    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
 coverage==7.18.0 \
     --hash=sha256:019291ddc4e663c4e3c9ca2e93b4928333d117019c9760b827b287dd8f88e1c2 \
     --hash=sha256:041b7da73462294b32e63d85556a58f28465e3b5b368069553d3e4f5414852e6 \
@@ -152,3 +149,24 @@ coverage==7.18.0 \
     --hash=sha256:fc467f7c53eff1963f8cc42141786a4bbabcbe9c0cd7ebd1437e6002f15e9cda \
     --hash=sha256:fd52df836d1e645e5ec32739c95daa4bfae697d2b3e84dea10918023c8891a40 \
     --hash=sha256:fef0517d326cc1010b5999af6d4940fc47b3d6e67fc8e4ff3b1430ba2f0cd312
+execnet==2.1.2 \
+    --hash=sha256:63d83bfdd9a23e35b9c6a3261412324f964c2ec8dcd8d3c6916ee9373e0befcd \
+    --hash=sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec
+iniconfig==2.3.1 \
+    --hash=sha256:67f4b9c50da0dedf52af349e7749a80a9057a5031199791b906c3bb3ae878960 \
+    --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7
+packaging==26.4 \
+    --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2 \
+    --hash=sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a
+pluggy==1.7.0 \
+    --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec \
+    --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
+pygments==2.21.0 \
+    --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9 \
+    --hash=sha256:610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c
+pytest==9.2.0 \
+    --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588 \
+    --hash=sha256:97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b
+pytest-xdist==3.8.0 \
+    --hash=sha256:202ca578cfeb7370784a8c33d6d05bc6e13b4f25b5053c30a152269fd10f0b88 \
+    --hash=sha256:7e578125ec9bc6050861aa93f2d59f1d8d085595d6551c2c90b6f4fad8d3a9f1
