@@ -53,7 +53,8 @@
         0.79
       ],
       "tests/test_reauthor.py": [
-        71.19
+        71.19,
+        45.62
       ]
     },
     "ubuntu-latest-py3.15-serial": {
@@ -64,7 +65,30 @@
         0.5
       ],
       "tests/test_reauthor.py": [
-        59.04
+        59.04,
+        38.27
+      ]
+    },
+    "macos-latest-py3.15": {
+      "tests/test_author_stats.py": [
+        1.55
+      ],
+      "tests/test_package_contract.py": [
+        0.57
+      ],
+      "tests/test_reauthor.py": [
+        147.62
+      ]
+    },
+    "macos-latest-py3.15-serial": {
+      "tests/test_author_stats.py": [
+        1.02
+      ],
+      "tests/test_package_contract.py": [
+        0.59
+      ],
+      "tests/test_reauthor.py": [
+        126.05
       ]
     }
   }
