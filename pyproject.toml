@@ -7,7 +7,7 @@ name = "git-coauthorship"
 dynamic = ["version"]
 description = "Audit and rewrite Co-Authored-By and author trailers in agent-authored git history"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 license = "MIT"
 authors = [{ name = "Nitjsefnie" }]
 keywords = ["git", "co-authorship", "trailers", "history", "agents"]
