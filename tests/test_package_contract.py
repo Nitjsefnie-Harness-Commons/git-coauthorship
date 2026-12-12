@@ -1,10 +1,4 @@
-"""Tests for the wheel's import and console-script contract.
-
-The two tools are loaded by path in their behavior suites, so those suites
-would not catch a broken package name, a typo in a console-script target, or a
-missing module in the wheel.  These checks exercise the package as an
-installed-style module from outside the checkout instead.
-"""
+"""The behavior suites load tools by path, so these checks cover what that misses: package name, console-script targets, modules in the wheel."""
 import os
 import re
 import subprocess
@@ -24,7 +18,6 @@ with open(ROOT / "pyproject.toml", "rb") as _fh:
 
 
 def test_every_module_is_importable_by_name_and_reports_its_own_version(tmp):
-    """Run as a package module from a cwd that is not the checkout."""
     env = {**os.environ, "PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1"}
     for name, version in VERSIONS.items():
         result = subprocess.run([sys.executable, "-m", f"{PACKAGE}.{name}", "--version"], cwd=tmp,
@@ -38,7 +31,7 @@ def test_every_module_has_a_main_the_entry_point_can_call(tmp):
         mod = _util.load(_util.script(f"{name}.py"), f"contract_{name}")
         main = getattr(mod, "main", None)
         assert callable(main), f"{name} has no callable main()"
-        # setuptools console scripts call it with no arguments.
+        # setuptools console scripts call main() with no arguments
         params = main.__code__.co_argcount - len(main.__defaults__ or ())
         assert params == 0, f"{name}.main requires {params} positional argument(s)"
 
@@ -69,7 +62,6 @@ def test_the_distribution_version_is_the_one_setuptools_reads(tmp):
 
 
 def _requires_python_floor():
-    """`requires-python` as a (major, minor) tuple, from pyproject itself."""
     spec = PYPROJECT["project"]["requires-python"]
     found = re.search(r">=\s*(\d+)\.(\d+)", spec)
     assert found, f"cannot read a floor out of requires-python = {spec!r}"
@@ -77,7 +69,6 @@ def _requires_python_floor():
 
 
 def _pep701_uses(path):
-    """Return PEP 701 f-string constructs in `path` as (line, what) pairs."""
     found = []
     if not hasattr(tokenize, "FSTRING_START"):
         return found          # 3.11: the file would not have parsed at all
@@ -124,8 +115,6 @@ def test_the_package_ships_every_tool(tmp):
 
 
 def test_a_tool_loaded_by_path_leaves_sys_path_and_sys_modules_as_it_found_them(tmp):
-    """Loaded by path, a tool puts its directory on sys.path and imports its
-    siblings; each load undoes both, failing or not."""
     first = _util.load(_util.script("reauthor.py"))  # first stdlib imports stay
     before = list(sys.path), set(sys.modules)
     second = _util.load(_util.script("reauthor.py"))

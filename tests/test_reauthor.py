@@ -1,8 +1,4 @@
-"""Suite for reauthor.py. `--reauthor` and `--recommitter` are separate
-passes: a web-merged PR is authored by a person and committed by `GitHub
-<noreply@github.com>`, so each matches and writes only its own field. Without
-git-filter-repo the end-to-end tests skip, or fail when GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1.
-"""
+"""Suite for reauthor.py; without git-filter-repo the end-to-end tests skip, or fail when GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO=1."""
 import contextlib
 import os
 import shutil
@@ -31,7 +27,6 @@ def _out(d, *args, env=None):
 
 
 def _tracked(tmp):
-    """-> (repository whose `main` tracks `origin`, the bare remote)."""
     d, remote = os.path.join(tmp, "r"), os.path.join(tmp, "remote.git")
     _util.repo(d, ["subject"], OLD, HUMAN)
     _out(tmp, "init", "--bare", "-q", remote)
@@ -41,7 +36,7 @@ def _tracked(tmp):
 
 
 def _reauthor(d, *args, env=None, code=0, log=None):
-    """reauthor.py run in `d`; with `log`, its output goes through that file as a shell's `> log 2>&1` sends it, and r.stdout is what the file holds."""
+    """With `log`, output goes through that file as a shell's `> log 2>&1` sends it, and r.stdout is what the file holds."""
     held = (lock := Path(_out(d, "rev-parse", "--path-format=absolute", "--git-common-dir"), "reauthor.lock")).exists()
     with tempfile.TemporaryDirectory(prefix="own tmp ") as private, open(log or os.devnull, "w", encoding="utf-8") as sink:  # the run's own TMPDIR, with a space: it leaves nothing there, however it ends
         r = subprocess.run([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], cwd=d, env={**(env or os.environ), "TMPDIR": private}, start_new_session=code < 0, text=True, check=False, timeout=300,
@@ -53,7 +48,6 @@ def _reauthor(d, *args, env=None, code=0, log=None):
 
 
 def test_a_filter_repo_missing_or_beside_git_fails_only_when_ci_requires_it():
-    """_require_filter_repo (absent) and bare_env (found beside git) skip unless the variable is 1; None removes it."""
     for value, want in ((None, _util.Skipped), ("", _util.Skipped), ("0", _util.Skipped), ("1", AssertionError)):
         for check, which in ((_require_filter_repo, {"side_effect": ["git", None]}), (_util.bare_env, {"return_value": "/x/git"})):
             with mock.patch.dict(os.environ, {} if value is None else {"GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO": value}, clear=True), mock.patch.object(shutil, "which", **which):
@@ -66,8 +60,7 @@ def test_a_filter_repo_missing_or_beside_git_fails_only_when_ci_requires_it():
 
 
 def test_rewrite_identity_rejects_an_unknown_field():
-    """The field name is interpolated straight into generated callback source,
-    so an unvetted value would be an injection point, not just a typo."""
+    """The field name is interpolated into generated callback source: an unvetted value is an injection point."""
     try:
         _RA.rewrite_identity(None, "commiter", "A", "a@x", "B", "b@x")
     except ValueError as e:
@@ -87,7 +80,6 @@ def test_zero_match_identity_rewrite_preserves_signed_history(tmp):
 
 
 def test_stop_at_preserves_a_signed_boundary_object(tmp):
-    """The pass prints its count and signature risk; the boundary keeps its bytes."""
     _require_filter_repo()
     _util.repo(d := os.path.join(tmp, "r"), ["subject"], OLD, HUMAN)
     boundary = _util.sign(d)
@@ -122,9 +114,7 @@ def test_identity_rewrite_restores_current_branch_upstream(tmp):
 
 
 def test_push_overwrites_only_the_remote_tip_this_clone_last_saw(tmp):
-    """The lease is what refs/remotes/origin/<branch> held before the rewrite
-    (an --all-refs pass strips it): a remote moved since, or a branch the clone
-    never fetched, is left as it was; a separate push URL is pushed unchecked."""
+    """The lease is what refs/remotes/origin/<branch> held before the rewrite (an --all-refs pass strips it)."""
     recent, new, ok = ["--recent", "1", *NEW], ["checkout", "-q", "-b", "new"], "[push] Force-pushed."
     moved = "[push] ERROR: the remote branch moved since this clone last saw it; the rewritten local history was not pushed."
     behind = [["push", "-q", "origin", "HEAD:main"], ["update-ref", "refs/remotes/origin/main", "HEAD~1"]]
@@ -194,8 +184,7 @@ def test_restore_configuration_failure_is_not_silenced():
 
 
 def test_each_identity_pass_matches_and_writes_only_its_own_field(tmp):
-    """Each pass matches on its own field; both in one run need per-field
-    sidecars, as they share the run directory."""
+    """A web-merged PR has a person as author and GitHub as committer, so each pass matches only its own field; both in one run need per-field sidecars."""
     _require_filter_repo()
     bot, github = ("Bot", "bot@example.com"), ("GitHub", "noreply@github.com")
     for i, (committer, args, want) in enumerate((
@@ -208,8 +197,7 @@ def test_each_identity_pass_matches_and_writes_only_its_own_field(tmp):
 
 
 def test_older_inherit_pattern_is_configurable():
-    """The historical Opus boundary heuristic is policy, not a universal git
-    fact. Callers must be able to choose which existing trailer propagates."""
+    """The Opus boundary heuristic is policy, not a git fact: callers choose which trailer propagates."""
     kimi, default = "Co-Authored-By: Kimi K3 <noreply@kimi.com>", "Co-Authored-By: Default Agent <agent@example.com>"
     trailers = {"old-anchor": "Co-Authored-By: Human <h@example.com>", "gap": None, "new-anchor": kimi}
     with mock.patch.object(_RA, "get_all_trailers", lambda: trailers):
@@ -248,9 +236,7 @@ def _tip(d, ref):
 
 
 def _fixture(d):
-    """`feature` checked out, `main` and `origin/main` at the base commit,
-    `other` in a second worktree; `feature` and `other` each add a TRAILER
-    commit, its `cherry-pick -x` copy, then its revert (a gap). All OLD's."""
+    """`feature` checked out, `main` and `origin/main` at the base commit, `other` in a second worktree; `feature` and `other` each add a TRAILER commit, its `cherry-pick -x` copy, then its revert (a gap)."""
     repo, worktree = os.path.join(d, "repo"), os.path.join(d, "wt")
     _util.repo(repo, ["subject"], OLD)
     for args in (["worktree", "add", "-q", "-b", "other", worktree], ["checkout", "-q", "-b", "feature"],
@@ -264,8 +250,7 @@ def _fixture(d):
 
 
 def _main_in(d, *args):
-    """main() in `d`, under exported GIT_* variables, -> (exit status, stdout,
-    [(stdout length, argv)] per filter-repo pass); without git-filter-repo passes are only recorded."""
+    """-> (exit status, stdout, [(stdout length, argv)] per filter-repo pass); without git-filter-repo passes are only recorded."""
     found, runs, real = shutil.which("git-filter-repo"), [], _RA.__dict__["_run_filter_repo"]
     path = os.environ["PATH"] if found else _util.stub(os.path.join(d, os.pardir, "bin"), "exit 0\n") + os.pathsep + os.environ["PATH"]
 
@@ -280,9 +265,6 @@ def _main_in(d, *args):
 
 
 def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
-    """Each mode alone, with --all-refs, and with --stop-at beside it (the
-    bound wins), plus --all-refs beside --recent; with git-filter-repo also
-    the refs moved, reflogs and old objects kept, and what was written."""
     cases = [(mode, extra) for mode in _MODES for extra in
              ([], ["--all-refs"], ["--all-refs", "--stop-at", "main"])]
     problems = []
@@ -339,8 +321,6 @@ def test_filter_repo_is_needed_only_by_a_pass_that_runs_it(tmp):
 
 
 def test_runs_that_rewrite_nothing(tmp):
-    """Refusals, and passes that stop after their preflight (so strip no
-    signature); outside a repository rename_scope reports nothing."""
     d, remote = _fixture(tmp), os.path.join(tmp, "remote.git")
     head, other, rename, none = _tip(d, "HEAD"), _tip(d, "other"), _MODES["--rename"][0], "[rename] Nothing to rename — not running filter-repo."
     for args in (["init", "--bare", "-q", remote], ["remote", "add", "origin", remote], ["push", "-q", "origin", "main:feature"], ["update-ref", "-d", "refs/remotes/origin/feature"]):
@@ -397,9 +377,7 @@ def _trailers(d, *args):
 
 
 def test_trailers_are_judged_and_written_as_git_parses_them(tmp):
-    """Each shape in each mode: author-stats' verdict decides a fill and is
-    co-authored after it, every trailer git parsed is still parsed (--all
-    keeps one co-author, X) and no other text moves. --recent needs only git."""
+    """--recent needs only git; --all keeps one co-author, X."""
     modes = [(["--recent", "1", *NEW], 1)] + [(["--older", *NEW], 1), (["--all", *NEW], 2), (
         ["--all", *NEW, "--stop-at", "HEAD~1"], 2)] * bool(shutil.which("git-filter-repo"))
     problems = []
@@ -420,12 +398,11 @@ def test_trailers_are_judged_and_written_as_git_parses_them(tmp):
 
 
 def _state(d):
-    """Branch tip, HEAD, stash list, work tree, and any rebase left stopped."""
     return [_git(d, *a).stdout for a in (["rev-parse", "main", "HEAD"], ["symbolic-ref", "HEAD"], ["stash", "list"], ["status", "--porcelain"])] + [p for p in ("rebase-merge", "rebase-apply") if Path(d, ".git", p).exists()]
 
 
 def test_recent_tags_empty_commits_and_ends_loudly_when_one_stays_untagged(tmp):
-    """An empty commit is amended like any other; a commit-msg hook that refuses or strips the trailer ends the run with no Done and everything as it was (the hook rows are POSIX shell: not run on Windows)."""
+    """The hook rows are POSIX shell, so Windows skips them."""
     rows = [("", "", 0), ("exit 1", "ERROR: rebase failed.", 1), ("kill -INT 0", "[rebase] The branch is back at", -2),  # Ctrl-C reaches the whole process group
             ('grep -v "^Co-Authored-By" "$1" >"$1.t"; mv "$1.t" "$1"', "left 2 commit(s) without a parsed co-author trailer", 1)]
     for i, (hook, error, status) in enumerate(rows[:1] if os.name == "nt" else rows):
@@ -441,7 +418,6 @@ def test_recent_tags_empty_commits_and_ends_loudly_when_one_stays_untagged(tmp):
 
 
 def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
-    """A merge among the last N first-parent commits, N past the root and a rebase already in progress are refused with everything as it was; N at the root tags every commit."""
     two = [["commit", "-q", "--allow-empty", "-m", "two"]]
     side = [["checkout", "-q", "-b", "side"], ["commit", "-q", "--allow-empty", "-m", "side"], ["checkout", "-q", "main"], *two, ["merge", "-q", "--no-edit", "side"]]
     lost = "ERROR: this run's output goes to '"  # paths are quoted; a fourth item: the untracked file the output is redirected into, in whose directory the run starts
@@ -476,8 +452,6 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
 
 
 def test_older_anchors_and_inherits_only_trailers_git_parses(tmp):
-    """A glued line anchors nothing; a parsed GitHub-cased trailer anchors and
-    is inherited; --between fills interior gaps only, not the oldest or newest."""
     _require_filter_repo()
     opus, human = "Co-authored-by: Opus 5 <o@example.invalid>", "Co-Authored-By: Human <h@example.invalid>"
     _util.repo(tmp, ["pre", f"zero\n\n{human}", f"one\n{opus}", f"two\n\n{opus[:-20]}\n {opus[-19:]}", "three", f"four\n\n{human}", "five"], OLD)
@@ -487,7 +461,6 @@ def test_older_anchors_and_inherits_only_trailers_git_parses(tmp):
 
 
 def test_recent_with_older_tags_only_the_newest_n(tmp):
-    """--older fills every commit outside the newest N with its own trailer; --between spares the oldest."""
     _require_filter_repo()
     recent, anchor = "Co-Authored-By: Recent R <r@example.invalid>\n", "Co-Authored-By: Anchor A <a@example.invalid>\n"
     for n, between in ((1, 0), (2, 0), (3, 0), (1, 1), (2, 1), (3, 1)):
@@ -497,7 +470,6 @@ def test_recent_with_older_tags_only_the_newest_n(tmp):
 
 
 def test_build_mapping_tags_the_newest_n_of_a_newest_first_list():
-    """build_mapping's recent slice, its skip of trailered commits and --between's anchoring, without the rebase."""
     with mock.patch.object(_RA, "get_all_trailers", lambda: {"c": "T"}):
         for n, want in ((1, {"d": "R", "b": "O", "a": "O"}), (2, {"d": "R", "b": "O", "a": "O"}), (3, {"d": "R", "b": "R", "a": "O"})):
             assert _RA.build_mapping(list("dcba"), n, "R", "O") == want, n

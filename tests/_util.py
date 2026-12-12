@@ -1,11 +1,4 @@
-"""Shared helpers for the git-coauthorship suites.
-
-Not a suite itself -- pytest collects only `test_*.py`.
-
-OS-agnostic: these suites run on Linux, macOS and Windows in CI, and a
-POSIX-only assumption here would be a platform failure reported as a test
-failure.
-"""
+"""Shared helpers for the suites, which run on Linux, macOS and Windows: assume nothing POSIX-only."""
 import contextlib
 import importlib.util
 import io
@@ -33,12 +26,7 @@ def script(name):
 
 
 def load(path, name=None):
-    """Import a tool by path without running its __main__ block.
-
-    A tool loaded by path puts its directory on sys.path and imports its
-    siblings top-level. Every suite shares one pytest process, so the load
-    undoes both, failing or not: each load gets siblings of its own, as each
-    suite did in a process of its own."""
+    """A tool loaded by path puts its directory on sys.path and imports siblings top-level; all suites share one pytest process, so the load undoes both, failing or not."""
     name = name or ("mod_" + os.path.splitext(os.path.basename(path))[0]
                     .replace("-", "_"))
     spec = importlib.util.spec_from_file_location(name, path)
@@ -61,7 +49,6 @@ Skipped = pytest.skip.Exception
 
 
 def skip(reason):
-    """End the running test as skipped, with a reason the log will show."""
     pytest.skip(reason)
 
 
@@ -71,14 +58,11 @@ def require_git():
 
 
 def git(d, *args, check=True, env=None):
-    """git in `d` -> its CompletedProcess, output as text."""
     return subprocess.run(["git", "-C", d, *args], capture_output=True,
                           text=True, check=check, env=env, timeout=60)
 
 
 def commit(d, message, author, committer=None):
-    """Append `message` to f.txt and commit it as ("Name", "mail") `author`
-    and `committer` (default: the author) -> the new commit's hash."""
     name, email = committer or author
     env = {**os.environ, "GIT_AUTHOR_NAME": author[0],
            "GIT_AUTHOR_EMAIL": author[1], "GIT_COMMITTER_NAME": name,
@@ -91,8 +75,6 @@ def commit(d, message, author, committer=None):
 
 
 def repo(d, messages, author, committer=None):
-    """A new repository at `d` on `main`, configured as the committer, with
-    one commit per message -> their hashes."""
     require_git()
     os.makedirs(d, exist_ok=True)
     name, email = committer or author
@@ -104,7 +86,6 @@ def repo(d, messages, author, committer=None):
 
 
 def stub(directory, script):
-    """A POSIX-shell git-filter-repo in `directory` -> directory."""
     if os.name == "nt":
         skip("the git-filter-repo stub is a POSIX shell script")
     os.makedirs(directory, exist_ok=True)
@@ -115,7 +96,6 @@ def stub(directory, script):
 
 
 def sign(d):
-    """Replace HEAD with the same commit carrying a gpgsig header."""
     raw = subprocess.check_output(["git", "-C", d, "cat-file", "commit", "HEAD"], timeout=60)
     header, _, body = raw.partition(b"\n\n")
     signed = header + b"\ngpgsig -----BEGIN PGP SIGNATURE-----\n fake-signature\n -----END PGP SIGNATURE-----\n\n" + body
@@ -125,7 +105,6 @@ def sign(d):
 
 
 def idents(d):
-    """-> (author_name, author_email, committer_name, committer_email) of HEAD."""
     return tuple(git(d, "log", "-1", "--format=%an%x00%ae%x00%cn%x00%ce").stdout.strip().split("\x00"))
 
 
@@ -136,12 +115,11 @@ def stale_hashes(d):
 
 
 def settings(d):
-    """Remote and branch settings by key, each key's values in order."""
     return sorted(git(d, "config", "--get-regexp", r"^(remote|branch)\.").stdout.strip().splitlines(), key=lambda x: x.split()[0])
 
 
 def lock_refusals():
-    """Two threads take reauthor's run lock at once, each held at its create until both are there -> how many were refused: one if the create is atomic."""
+    """Two threads take the run lock at once, each held at its create until both are there -> how many were refused: one if the create is atomic."""
     run_lock, real, meet, out = load(os.path.join(SCRIPTS, "_lock.py")).run_lock, os.open, threading.Barrier(2, timeout=10), io.StringIO()
 
     def enter(_):
@@ -158,9 +136,7 @@ def lock_refusals():
 
 
 def bare_env(*first):
-    """The environment with PATH = the `first` directories, then those of git
-    and the shell tools a reauthor run launches: git-filter-repo is on it only
-    when `first` holds it."""
+    """git-filter-repo is on this PATH only when `first` holds it."""
     tools = ("git",) if os.name == "nt" else ("git", "cp", "rm", "grep", "mv")  # Git for Windows' own sh supplies the rest
     dirs = list(dict.fromkeys(os.path.dirname(shutil.which(t) or skip(f"{t} is not on PATH")) for t in tools))
     if shutil.which("git-filter-repo", path=os.pathsep.join(dirs)):
@@ -172,8 +148,7 @@ def bare_env(*first):
 
 @contextlib.contextmanager
 def planted_links():
-    """The temp directory of one in-process run, holding links at the names an earlier run of this
-    process would have used: the run leaves their target, them and nothing else as it found them."""
+    """Plants links at the names an earlier run of this process would have used; the run must leave them, their target and the directory as found."""
     names = "rename.json map.json callback.py author.json committer.json rebase_todo".split()
     links = [] if os.name == "nt" else [f"coauthor_{os.getpid()}_{n}" for n in names]  # a Windows link needs privileges
     real, old_dir = shutil.rmtree, f"coauthor_{os.getpid()}"  # old_dir: a predictable run directory, left by an earlier run
@@ -194,7 +169,6 @@ def planted_links():
 
 
 def call_main(main, argv):
-    """Run a tool's main() as `argv` -> (exit status, stdout, stderr)."""
     out, err = io.StringIO(), io.StringIO()
     with mock.patch.object(sys, "argv", argv), \
             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):

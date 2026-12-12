@@ -1,47 +1,27 @@
 name: actionlint
 
-# The gate on the gates. Everything else in .github/workflows is unreviewed
-# code that runs with a repository token, and a mistake in it fails in ways
-# the other gates structurally cannot catch: a workflow with a typo in an
-# `if:` expression does not go red, it silently stops running.
-#
-# Two tools, because they answer different questions:
-#
+# A workflow with a typo in an `if:` expression does not go red, it silently stops running.
 #   actionlint — is this workflow WELL-FORMED? Schema, expression syntax,
-#   context availability (`github.event.review` on a push event),
 #   `runs-on` labels, and shellcheck over every `run:` block, which is where
-#   most real bugs live.
-#
 #   zizmor — is this workflow SAFE? Script injection through `${{ }}` in a
-#   `run:` block, over-broad `permissions:`, credential persistence after
-#   checkout, unpinned action references.
-#
 # Both tools are pinned. actionlint is verified by checksum rather than
-# trusted from the release page, because a linter that runs before every
-# other gate is a supply-chain position worth defending.
-#
 # Suppressions belong at the offending line as a `# zizmor: ignore[rule]`
 # comment WITH a justification, never as a raised --min-severity here: a
-# threshold silences the next finding too, and the next one is the one
-# nobody has thought about yet.
+# threshold silences the next finding too.
 
 on:
   push:
-    # Default branch only: a pull-request head already gets its run from
-    # `pull_request`. No path filter, so a Markdown-only push to main is
-    # checked too.
+    # Default branch only: a pull-request head already gets its run from `pull_request`.
     branches: [main]
   pull_request:
-    # No path filter: a check that reports on only some pull requests cannot
-    # be required, since a required check that never reports blocks a merge.
+    # No path filter: a required check that never reports blocks a merge.
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  # A push run is keyed by its SHA, so one push to main never cancels
-  # another's; a pull request's newer head still cancels its older run.
+  # Keyed by SHA on push so one push to main never cancels another's.
   group: actionlint-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
@@ -63,12 +43,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # A pull request's own head (GitHub's test merge has main as a
-          # parent); a push or dispatch checks out the event's commit.
+          # A pull request's own head, not GitHub's test merge.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          # Full history: the scope and secret checks read main, the
-          # pushed range and every commit, and a history read inherits
-          # the checkout's depth.
+          # Full history: the scope and secret checks read it.
           fetch-depth: 0
           persist-credentials: false
 
@@ -85,21 +62,17 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
 
       - name: Check no tracked file carries a merge-conflict marker
-        # A marker in Markdown reads like prose, so only a mechanical check
-        # sees it. The markers are matched in the shapes git writes them.
+        # A marker in Markdown reads like prose.
         run: bash .github/scripts/conflict_markers.sh
 
       - name: Refuse a commit whose scope names a workflow outside the ci type
-        # A push judges before..HEAD; every other event origin/main..HEAD,
-        # since a pull request's synchronize event also sets before.
+        # A pull request's synchronize event also sets before, so only push uses it.
         uses: Nitjsefnie-Actions/commit-scopes@8de5cf8631e2cbb0069ebf840918c07ff5f05f74 # v1.1.0
         with:
           push-before: ${{ github.event_name == 'push' && github.event.before || '' }}
 
       - name: Install actionlint
-        # Downloaded and checksum-verified rather than piped from the
-        # install script: `curl | bash` would make this job trust whatever
-        # that URL serves at run time.
+        # Checksum-verified, not `curl | bash`, which would trust whatever the URL serves.
         run: |
           tarball="actionlint_${GIT_COAUTHORSHIP_ACTIONLINT_VERSION}_linux_amd64.tar.gz"
           curl --fail --silent --show-error --location \
@@ -128,9 +101,7 @@ jobs:
         # so the step could only fail.
         if: ${{ !cancelled() && steps.install_zizmor.outcome == 'success' }}
         env:
-          # Enables the online audits (resolving action refs, checking for
-          # known-vulnerable action versions). Read-only, and this workflow
-          # declares contents: read.
+          # Enables the online audits (action refs, known-vulnerable versions).
           GH_TOKEN: ${{ github.token }}
         run: zizmor --no-progress .github/workflows/
 

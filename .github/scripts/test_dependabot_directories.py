@@ -1,8 +1,4 @@
-"""Hold Dependabot's directories out of `.github/`: GitHub refuses a pull request
-that changes files there for every ecosystem but github-actions (HTTP 400,
-dependabot-core#15237), so a docker entry under it never opens its digest
-update. The reader models only the shapes dependabot.yml uses today and
-refuses any other, since a guessed shape is a smaller, green set."""
+"""Hold Dependabot's directories out of `.github/`: GitHub refuses its pull requests there for every ecosystem but github-actions (HTTP 400, dependabot-core#15237)."""
 import importlib.util
 import posixpath
 import re
@@ -32,12 +28,11 @@ GLOB = re.compile(r"[*?\[\]{}]")
 
 
 def normalise(directory: str) -> str:
-    """This suite's rule, not a claim about Dependabot: leading slashes dropped, `.` and `..` collapsed."""
+    # This suite's rule, not a claim about Dependabot.
     return posixpath.normpath("/" + directory.lstrip("/"))
 
 
 def updates(text: str) -> list[tuple[str, list[str]]]:
-    """Each `updates:` entry's ecosystem and the directories it names, as written."""
     lines = text.splitlines()
     top = lists.children(lines, 0, len(lines), 0)
     if set(top) != {"version", "updates"} or lists.scalar(top["version"][0] or "") != "2":
@@ -78,14 +73,12 @@ def updates(text: str) -> list[tuple[str, list[str]]]:
 
 
 def under_github(text: str) -> list[tuple[str, str]]:
-    """The (ecosystem, directory) pairs, github-actions aside, that resolve under `.github`."""
     return [(ecosystem, directory) for ecosystem, named in updates(text)
             if ecosystem != "github-actions" for directory in named
             if normalise(directory).split("/")[1].casefold() == ".github"]
 
 
 def build_context(workflow: str) -> str:
-    """The directory the perf job's single `docker build` reads its Dockerfile from."""
     builds = [shlex.split(line) for step in yml.workflow_steps(workflow, "tests.yml")["perf"]
               for line in (step["run"] or "").splitlines() if line.startswith("docker build ")]
     # Any `f` in a single-dash word covers -fX, -f=X and a cluster such as -qf; -tfoo over-refuses.
@@ -95,7 +88,6 @@ def build_context(workflow: str) -> str:
 
 
 def digest_dockerfile(workflow: str) -> str:
-    """The file the perf job's one `image="$(sed -n 's/^FROM //p' FILE)"` step reads, as a token."""
     reads = [line for step in yml.workflow_steps(workflow, "tests.yml")["perf"]
              for line in (step["run"] or "").splitlines() if "s/^FROM //p" in line]
     command = re.fullmatch(r'\s*\w+="\$\((.*)\)"\s*', reads[0]) if len(reads) == 1 else None

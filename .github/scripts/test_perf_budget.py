@@ -1,5 +1,4 @@
-"""Pin perf_budget.py's verdicts, its lowering and rebaseline, its refusals and
-exit codes, and its measuring harness behind a stub valgrind."""
+"""Pin perf_budget.py's verdicts, exit codes and harness behind a stub valgrind."""
 import copy
 import importlib.util
 import json
@@ -212,8 +211,6 @@ class Cli(unittest.TestCase):
 
 
 class Measure(unittest.TestCase):
-    """The harness end to end, valgrind replaced by a stub that writes the captured output and runs the rest natively."""
-
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root)

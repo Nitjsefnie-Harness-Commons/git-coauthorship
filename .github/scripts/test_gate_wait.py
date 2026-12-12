@@ -1,5 +1,4 @@
-"""Drive gate_wait.py against a fake GitHub API and a fake clock: no network,
-no real waiting."""
+"""Drive gate_wait.py against a fake GitHub API and a fake clock."""
 import contextlib
 import importlib.util
 import io
@@ -46,8 +45,7 @@ Api = Callable[[str], dict]
 
 
 def api(*polls: tuple[list[dict], list[dict]]) -> Api:
-    """Answers the two listings gate_wait reads, one poll per check-runs read
-    (the last repeating); any other request fails the test."""
+    """One poll per check-runs read, the last repeating; any other request fails the test."""
     index = [-1]
 
     def fetch(path: str) -> dict:
@@ -194,8 +192,7 @@ class Wait(WaitCase):
 
 
 class RefuseFailed(WaitCase):
-    """A dispatch refuses a commit whose own push-run check ended red, which
-    the release would refuse; the wait itself still excludes those names."""
+    """A dispatch refuses a commit whose own push-run check ended red, as the release would; the wait still excludes those names."""
 
     def test_a_red_push_run_check_of_a_named_job_refuses_before_waiting(self) -> None:
         for name, conclusion in (("release-readiness", "failure"), ("tag", "failure"),
@@ -218,9 +215,6 @@ class RefuseFailed(WaitCase):
 
 
 class CommandLine(unittest.TestCase):
-    """main() through a stub `gh`, so the real fetch, argument parsing and the
-    shipped gate list run."""
-
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root)

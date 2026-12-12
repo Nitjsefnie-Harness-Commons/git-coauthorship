@@ -1,26 +1,15 @@
 name: codeql
 
-# Static security analysis (advanced setup, not the repo-settings "default
-# setup" — the config lives here so it is reviewable in a diff like every
-# other gate). Free on this public repository; findings land in the
-# Security tab rather than turning the build red, so a new query shipping
-# upstream cannot block an unrelated push.
-#
-# Unlike the other gates, `push` fires on every branch and path:
-# Scorecard's SAST check wants each commit analysed before main, and an
-# in-repo pull request, skipped below, relies on its head's push run.
-#
+# Findings land in the Security tab rather than turning the build red, so a new upstream query cannot block an unrelated push.
+# `push` fires on every branch and path: Scorecard's SAST check wants each commit analysed before main, and an in-repo pull request, skipped below, relies on its head's push run.
 # The weekly cron is not redundant with push: CodeQL's query packs are
-# updated continuously, and a new query only ever runs against code that
-# has changed since it shipped. Without the cron, a rule published today
-# would never be applied to a file last touched last year.
+# updated continuously and a new query runs only on code changed since it shipped.
 
 on:
   push:
   pull_request:
   schedule:
-    # Wednesday 03:47 UTC. Off the hour and off Monday deliberately: the top
-    # of the hour is when every cron on GitHub fires at once and jobs queue.
+    # Off the hour and off Monday: every cron on GitHub fires at the top of the hour and jobs queue.
     - cron: '47 3 * * 3'
   workflow_dispatch:
 
@@ -41,14 +30,11 @@ jobs:
     timeout-minutes: 15
 
     permissions:
-      # Writing the analysis results is the whole point; everything else
-      # stays read-only.
       security-events: write
       actions: read
       contents: read
 
     strategy:
-      # `actions` for the workflows, `python` for the package.
       fail-fast: false
       matrix:
         include:
@@ -67,10 +53,7 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
-          # `security-extended` over the default `security` pack: this code parses
-          # untrusted transcript and config files off disk and builds paths
-          # from their contents, which is what the extra precision-medium
-          # queries are good at.
+          # security-extended: this code parses untrusted files off disk and builds paths from their contents.
           queries: security-extended
 
       - name: Analyze

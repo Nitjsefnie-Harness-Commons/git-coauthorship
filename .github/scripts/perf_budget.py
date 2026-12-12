@@ -108,7 +108,6 @@ def load(path: Path, judge) -> dict:
 
 
 def callgrind_total(path: Path) -> int:
-    """The one Ir summary of a callgrind output; anything else is a broken run."""
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError) as error:
@@ -131,7 +130,7 @@ def current_toolchain() -> dict[str, str]:
 
 
 def package(name: str) -> str:
-    """The installed package's revision, so a distribution patch to it reads as another toolchain."""
+    # The revision joins the toolchain, so a distribution patch reads as another toolchain.
     try:
         done = subprocess.run(["dpkg-query", "-W", "-f", "${Version}\\n", name], capture_output=True, text=True, check=False)
     except OSError:
@@ -141,8 +140,6 @@ def package(name: str) -> str:
 
 
 def measure(work: Path) -> dict:
-    """One callgrind run per workload over a fresh history and a byte-compiled copy of the code, as a
-    wheel install leaves it."""
     chain = current_toolchain()
     git = shutil.which("git")
     if git is None:
@@ -153,6 +150,7 @@ def measure(work: Path) -> dict:
         shutil.copytree(ROOT / "git_coauthorship", code / "git_coauthorship",
                         ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copy2(HERE / "perf_reauthor_mapping.py", code)
+        # Byte-compiled, as a wheel install leaves the code.
         subprocess.run([sys.executable, "-m", "compileall", "-q", str(code / "git_coauthorship")], check=True)
         for directory in (home, shim, tmp, out):
             directory.mkdir()
@@ -180,7 +178,6 @@ def measure(work: Path) -> dict:
 
 
 def check(document: dict, measurement: dict) -> tuple[bool, list[str]]:
-    """(failed, report lines): a toolchain change compares nothing and fails."""
     budgets, counts = document["workloads"], measurement["counts"]
     tolerance = document["tolerance_pct"]
     lines = ["| workload | count | budget | verdict |", "|---|---|---|---|"]
@@ -208,7 +205,6 @@ def check(document: dict, measurement: dict) -> tuple[bool, list[str]]:
 
 
 def tighten(document: dict, measurement: dict) -> dict | None:
-    """The budget with each count below budget * (1 - tolerance/2) lowered to it; None when nothing drops."""
     if check(document, measurement)[0]:
         return None
     margin = document["tolerance_pct"] / 200

@@ -13,7 +13,6 @@ else:  # loaded by path
 def recent_range(n, stop_full, newer):
     if n < 0 or n == 0 and stop_full is None:  # 0 beside --stop-at rewrites nothing
         _refuse(f"--recent {n}: N must be at least 1.")
-    # Never reach --stop-at's commit: trim N to the commits after it.
     if stop_full is not None:
         if n > len(newer):
             print(
@@ -46,7 +45,6 @@ def _dirs(path):
 
 
 def _outputs(paths_at):
-    """-> the paths_at(top) paths stdout or stderr is."""
     logs = set()
     for fd in (1, 2):
         try:
@@ -70,14 +68,12 @@ def _outputs(paths_at):
 
 
 def output_excludes():
-    """Pathspecs keeping the run's untracked output files out of the auto-stash."""
     return [":(top,exclude,literal)" + path for path in _outputs(
         lambda top: _paths(top, "ls-files", "-z", "--others", "--exclude-standard"))]
 
 
 def refuse_lost_output(n):
-    """Refuse while stdout or stderr is a file the run would move: a tracked
-    one (auto-stashed) or one the last n commits write."""
+    # The run moves a tracked file (auto-stash) or one the last n commits write.
     def paths(top):
         found = _paths(top, "ls-files", "-z")
         if n:  # even ignored: only a fast-forwarded first pick spares one (--recent 1); --recent 2 deletes it
@@ -102,8 +98,7 @@ def _refuse(why):
 
 
 def restore(tip):
-    """Put the branch back at tip, or say why not -> whether it is there. It
-    runs before main() pops the auto-stash, so the stash lands on this tree."""
+    # Runs before main() pops the auto-stash, so the stash lands on this tree.
     try:
         subprocess.run(["git", "rebase", "--abort"], capture_output=True, check=False, timeout=120)
         reset = subprocess.run(["git", "reset", "-q", "--hard", tip], capture_output=True, text=True, check=False, timeout=120)

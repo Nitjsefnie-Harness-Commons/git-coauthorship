@@ -35,10 +35,9 @@ def git(*args: str) -> str:
 
 
 def numbers(commit: str) -> dict[str, Decimal] | None:
-    """The budget's raisable values at commit, keyed workloads.<name> and tolerance_pct; None when absent.
-    An unreadable budget anywhere refuses the window: read as empty it would hide a key's history."""
     if not git("ls-tree", "--name-only", commit, "--", DOCUMENT).strip():
         return None
+    # An unreadable budget refuses the window: read as empty it would hide a key's history.
     try:
         document = json.loads(git("show", f"{commit}:{DOCUMENT}"))
     except ValueError:
@@ -54,12 +53,10 @@ def numbers(commit: str) -> dict[str, Decimal] | None:
 
 
 def judge(commit: str, declared: dict[str, Decimal], lasts: dict[str, dict[str, Decimal]]) -> list[str]:
-    """Findings for one commit's own raises and declarations; records each key's highest declared value,
-    and each key's last value on this commit's ancestry, from which a key that comes back after a
-    removal rises."""
     parents = git("rev-list", "--parents", "-n", "1", commit).split()[1:]
     budgets = [numbers(parent) for parent in parents]
     before = [values for values in budgets if values is not None]
+    # `lasts` holds each key's last value on the ancestry, so a key that comes back after a removal can rise.
     inherited = [lasts[parent] if parent in lasts else values or {} for parent, values in zip(parents, budgets)]
     after = numbers(commit) or {}
     raises = {}

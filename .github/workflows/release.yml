@@ -1,12 +1,7 @@
 name: release
 
-# Publishes the wheel a consumer installs, with SHA256SUMS beside it: the
-# consumer's `sha256sum -c SHA256SUMS` (README, Install) is what ties a
-# downloaded wheel to the artifact this workflow built.
-#
-# Only release-publish can write, and it runs no repository code: it
-# attaches what the read-only build made, once the gates passed on the
-# tagged commit, whichever trigger started the run.
+# Consumers verify the wheel with `sha256sum -c SHA256SUMS` (README, Install).
+# Only release-publish can write, and it runs no repository code.
 
 on:
   push:
@@ -69,10 +64,7 @@ jobs:
         run: python -m pip install --require-hashes -r requirements-build.txt
 
       - name: Install the package and its declared dependencies
-        # For the suites below, not the build: they load the package's
-        # modules from the checkout, so a declared runtime dependency must be
-        # installed first or the release fails before anything is built.
-        # None is declared today (`dependencies = []` in pyproject.toml).
+        # The suites below load the package's modules from the checkout, so a declared runtime dependency must be installed first.
         run: python -m pip install --no-build-isolation .
 
       - name: Install the test toolchain
@@ -119,12 +111,9 @@ jobs:
       - name: Attach the wheel and its checksums to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        # `gh`, preinstalled and maintained by GitHub, not a third-party
-        # action: every action here could publish under this repo's name.
-        #
-        # A published release is refused and never changed; assets go only
-        # into a draft, which is published last. Not `gh release view`: its
-        # "not found" can stand for a failed lookup.
+        # `gh`, not a third-party action: any action here could publish under this repo's name.
+        # A published release is never changed; assets go only into a draft, published last.
+        # Not `gh release view`: its "not found" can stand for a failed lookup.
         run: |
           case "${GITHUB_REF:-}" in
             refs/tags/*) tag="${GITHUB_REF#refs/tags/}" ;;

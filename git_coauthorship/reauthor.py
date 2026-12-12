@@ -156,16 +156,12 @@ __version__ = "1.2.0"
 
 
 def run(cmd, *, timeout=120, **kwargs):
-    # 120s covers normal git plumbing on huge repos; long-running rewrites
-    # (filter-repo) take their own timeout explicitly.
+    # 120s covers git plumbing on huge repos; filter-repo passes its own timeout.
     return subprocess.run(cmd, check=True, timeout=timeout, **kwargs)
 
 
 def _tmp_path(run_dir, name):
-    """Sidecar path inside the run's own directory, which main() creates
-    private and removes afterwards. Generated filter-repo / rebase-exec code
-    receives this path as a JSON-encoded literal — never a hardcoded
-    '/tmp/...' string, which broke on Windows."""
+    # Generated filter-repo / rebase-exec code gets this path as a JSON literal; a hardcoded /tmp path broke on Windows.
     return Path(run_dir) / name
 
 
@@ -183,9 +179,6 @@ def get_all_commits():
 
 
 def resolve_stop_at(stop_at):
-    """Resolve user-supplied hash (possibly short) to full 40-char hash.
-    Returns None if `stop_at` is None. Exits with error if hash doesn't
-    resolve to a real commit."""
     if stop_at is None:
         return None
     try:
@@ -199,8 +192,6 @@ def resolve_stop_at(stop_at):
 
 
 def commits_after_stop(stop_full):
-    """Return commits strictly newer than stop_full (oldest-to-newest order),
-    or None if stop_full is None (no filter). Stop commit itself is excluded."""
     if stop_full is None:
         return None
     out = subprocess.check_output(
@@ -212,11 +203,6 @@ def commits_after_stop(stop_full):
 
 
 def parse_when(s):
-    """Parse a --before/--after value into an integer UTC epoch, or None.
-
-    Accepts a raw unix epoch (all-digits, optional fraction) or an ISO-8601
-    timestamp. A naive ISO value (no offset) is read as UTC, matching the
-    convention of the kimi model-cutoff source (kimi-dash parse.py)."""
     if s is None:
         return None
     s = s.strip()
@@ -225,6 +211,7 @@ def parse_when(s):
     except ValueError:
         pass
     try:
+        # a naive ISO value is read as UTC, as kimi-dash parse.py does
         dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
     except ValueError:
         print(f"ERROR: --before/--after value '{s}' is neither a unix epoch nor ISO-8601.")
@@ -235,13 +222,7 @@ def parse_when(s):
 
 
 def commits_in_window(before=None, after=None):
-    """Return the set of commit hashes whose AUTHOR date falls in the window:
-    author_epoch < before (if given) AND author_epoch >= after (if given).
-
-    Returns None when neither bound is given (i.e. no restriction). Author
-    date (%at) is used rather than committer date because it records when the
-    work happened and is preserved across rebases / filter-repo rewrites,
-    whereas committer date is reset by a rewrite."""
+    # Author date (%at), not committer date: a rewrite resets the committer date.
     if before is None and after is None:
         return None
     out = subprocess.check_output(
@@ -265,12 +246,8 @@ def commits_in_window(before=None, after=None):
 
 
 def get_all_trailers():
-    """hash -> first co-author trailer line git parses (or None) for EVERY
-    commit, from one `git log -z` pass, so a commit is co-authored exactly
-    when author_stats.py counts it. Replaces the old per-commit `git log -1`
-    subprocess (O(n) process spawns on --older over full history). NUL field
-    separator is safe: git refuses to commit text containing NUL (same format
-    trick as author_stats.py)."""
+    # One `git log -z` pass, so a commit is co-authored exactly when author_stats.py counts it.
+    # NUL is a safe separator: git refuses to commit text containing NUL.
     out = subprocess.check_output(
         [*GIT, "log", "-z", "--format=%H%x00%(trailers:only,unfold)"],
         timeout=300)
@@ -291,12 +268,7 @@ def build_trailer(name, email):
 
 
 def matches_inherited_trailer(trailer, pattern):
-    """Whether an existing boundary trailer should propagate across a gap.
-
-    ``Opus`` is the CLI default only to preserve the script's pre-option
-    behavior. Keeping the matcher explicit here prevents provider policy from
-    masquerading as a general history-rewrite invariant.
-    """
+    # "Opus" is only the CLI default, kept for old behavior; it is not a general rewrite rule.
     return bool(trailer and pattern and re.search(pattern, trailer))
 
 
@@ -306,10 +278,7 @@ def _stash_tip():
 
 
 def stash_if_needed():
-    """Stash tracked and untracked changes -> whether this run made a stash
-    entry. An untracked file the caller redirected this run's output into
-    stays put and keeps receiving it (git 2.27.x stashes it anyway); no
-    stash entry made earlier is popped."""
+    # An untracked file the caller redirected this run's output into stays put (git 2.27.x stashes it anyway).
     before = _stash_tip()
     saved = git("stash", "push", "-u", "-m", "reauthor auto-stash", "--", *output_excludes(),
                 stdout=subprocess.PIPE, text=True).stdout
@@ -330,17 +299,6 @@ def pop_stash():
 
 def build_mapping(commits, recent_n, recent_trailer, older_default_trailer,
                   stop_full=None, between=False, inherit_pattern="Opus"):
-    """Return dict: commit_hash -> full trailer line to append.
-
-    If `stop_full` is set, commits at-or-before that hash are excluded from
-    the mapping (never touched).
-
-    `between=True` fills only INTERIOR gaps — runs of un-trailered commits
-    that have a co-authored commit on BOTH sides. The two end gaps (the
-    oldest pre-AI run, and any newest-end run) are left untouched, since
-    each is anchored on only one side. This auto-protects pre-AI history
-    without needing an explicit --stop-at hash."""
-    # Filter out commits at-or-before stop_full.
     if stop_full is not None:
         newer = set(commits_after_stop(stop_full) or [])
         commits = [c for c in commits if c in newer]
@@ -348,7 +306,7 @@ def build_mapping(commits, recent_n, recent_trailer, older_default_trailer,
     mapping = {}
     trailer_by_hash = get_all_trailers()
 
-    # Recent commits (newest N; `commits` is newest first)
+    # `commits` is newest first
     if recent_n > 0:
         recent_hashes = commits[:recent_n]
         rest = commits[recent_n:]
@@ -358,25 +316,20 @@ def build_mapping(commits, recent_n, recent_trailer, older_default_trailer,
     else:
         rest = commits
 
-    # Older commits: walk 'rest', filling each gap with its boundary trailer.
     boundary = older_default_trailer
     gap = []
-    seen_trailer = False  # have we passed a co-authored commit yet?
+    seen_trailer = False
 
     for h in reversed(rest):
         existing = trailer_by_hash.get(h)
         if existing:
-            # This commit anchors the open gap on one side. The gap is
-            # INTERIOR iff a co-authored commit was already seen on the
-            # other side. --between fills interior gaps only; a gap with
-            # no prior co-authored commit is an end gap and is skipped.
+            # The gap is interior iff a co-authored commit was seen on its other side.
             if gap:
                 if not between or seen_trailer:
                     for g in gap:
                         mapping[g] = boundary
                 gap = []
             seen_trailer = True
-            # Only caller-selected boundary identities propagate across gaps.
             if matches_inherited_trailer(existing, inherit_pattern):
                 boundary = existing
         else:
@@ -477,7 +430,6 @@ def _restore_origin():
 
 
 def _run_filter_repo(command):
-    """Run one filter-repo transaction and always restore Git configuration."""
     _save_origin()
     result = None
     run_error = None
@@ -507,7 +459,6 @@ def _run_filter_repo(command):
 
 
 def _require_filter_repo(flags):
-    """Exit 1 with the ERROR line unless `git-filter-repo --help` succeeds."""
     try:
         found = subprocess.run(["git-filter-repo", "--help"],
                                capture_output=True, check=False).returncode == 0
@@ -537,10 +488,8 @@ def _block_at(message, block):
 
 
 def _rewrite_messages(run_dir, edits, stop_full, all_refs):
-    """Run filter-repo applying `edits[hash]` = [trailer block start, its
-    length, a _trailers function, its other arguments] to each listed
-    message as filter-repo hands it over: its hashes are translated by then,
-    at the same length, so the block is where it was and the rest keeps them."""
+    """`edits[hash]` = [trailer block start, its length, a _trailers function name, its other arguments].
+    filter-repo hands over a message with its hashes already translated at the same length, so the block offsets still hold."""
     map_path = _tmp_path(run_dir, "map.json")
     map_path.write_text(json.dumps(edits), encoding="utf-8")
     # git-filter-repo takes the function BODY; paths go in as JSON literals.
@@ -567,15 +516,13 @@ def _rewrite_messages(run_dir, edits, stop_full, all_refs):
 def filter_all(run_dir, name, email, stop_full=None, all_refs=False):
     trailer_line = build_trailer(name, email)
     if stop_full is None:
-        # Every commit filter-repo's scope reaches gets the trailer.
         newer = subprocess.check_output(
             ["git", "rev-list", "--all" if all_refs else "HEAD"],
             timeout=120).decode().split()
         filter_repo_with_mapping(run_dir, dict.fromkeys(newer, trailer_line),
                                  all_refs=all_refs, replace=True)
         return
-    # Bounded path: build a mapping of {commit_id: trailer} for commits
-    # newer than stop_full; mapping membership keeps the callback stop-aware.
+    # mapping membership keeps the callback stop-aware
     newer = commits_after_stop(stop_full) or []
     mapping = {h: trailer_line for h in newer}
     if not mapping:
@@ -610,14 +557,9 @@ def tag_messages():
 
 
 def rename_scope(old_name, old_email, new_trailer, all_refs, scope=None):
-    """-> ({hash: its _rewrite_messages edit} for each commit in scope whose
-    parsed co-author trailers name the old identity, refs the rewrite would
-    touch, the same for tag messages under unbounded `all_refs`).
+    """-> ({hash: its _rewrite_messages edit}, refs the rewrite would touch, the same edits for tag messages under unbounded `all_refs`).
 
-    The rename's blast radius is not its match count: every descendant of a
-    rewritten commit is rewritten with it, on every ref in scope. Reporting
-    both before acting is what separates 'two commits on my branch' from
-    'every branch in a checkout six sessions share'.
+    The blast radius is not the match count: every descendant of a rewritten commit is rewritten too, on every ref in scope.
     """
     old = re.escape(old_name) + r"[ \t]*<" + re.escape(old_email) + ">"
     try:
@@ -635,23 +577,9 @@ def rename_scope(old_name, old_email, new_trailer, all_refs, scope=None):
 
 def rename_trailer(run_dir, old_name, old_email, new_name, new_email, stop_full=None,
                    restrict=None, all_refs=False, dry_run=False):
-    """Rewrite every co-author trailer git parses as `<old_name>
-    <<old_email>>` to the new name/email; body text stays. Commits without the
-    old trailer keep their message, but every descendant of a rewritten commit
-    is rewritten with it — so this is scoped to the current branch unless
-    `all_refs` asks for the whole repository, and it prints that scope before
-    acting.
-
-    `restrict`, when given, is an explicit set of commit hashes (e.g. an
-    author-date window from --before/--after); only those commits are
-    considered. It intersects with the --stop-at boundary when both are
-    supplied — the effective scope is the intersection of every restriction.
-
-    The edits reach the callback as JSON, never as its source."""
+    # `restrict` is a set of commit hashes (the --before/--after window); it intersects with --stop-at.
     _require_filter_repo("--rename")
 
-    # Combine the optional restrictions into one scope set: None when neither
-    # --stop-at nor a date window applies, otherwise their intersection.
     scope = None
     if stop_full is not None:
         scope = set(commits_after_stop(stop_full) or [])
@@ -684,9 +612,6 @@ def rename_trailer(run_dir, old_name, old_email, new_name, new_email, stop_full=
 
 def matching_identity_commits(field, old_name, old_email, stop_full=None,
                               all_refs=False):
-    """Commit hashes whose selected identity exactly matches the old value,
-    in the scope the pass rewrites: HEAD, every ref with `all_refs`, and
-    only <stop>..HEAD under a stop boundary."""
     if field not in ("author", "committer"):
         raise ValueError(f"field must be 'author' or 'committer', got {field!r}")
     name_field, email_field = (
@@ -715,19 +640,7 @@ def matching_identity_commits(field, old_name, old_email, stop_full=None,
 
 def rewrite_identity(run_dir, field, old_name, old_email, new_name, new_email,
                      stop_full=None, all_refs=False):
-    """Overwrite the git identity in `field` ('author' or 'committer') on
-    every commit whose identity in THAT SAME field matches
-    (old_name, old_email). The other identity field and the co-author
-    trailers are left untouched.
-
-    `author` is the 'an agent was recorded as the author instead of a
-    co-author' cleanup; it does not add a Co-Authored-By trailer.
-    `committer` is the separate pass a web-merged PR needs — GitHub records
-    the person as author and `GitHub <noreply@github.com>` as committer, so
-    matching on the author identity would never see it.
-
-    Values are passed to the git-filter-repo callback via a JSON sidecar
-    so identities containing quotes can't break the generated code."""
+    # Matches only the same field; a web-merged PR has the person as author and GitHub as committer, so it needs its own pass.
     if field not in ("author", "committer"):
         raise ValueError(f"field must be 'author' or 'committer', got {field!r}")
     flag = "--reauthor" if field == "author" else "--recommitter"
@@ -758,8 +671,8 @@ def rewrite_identity(run_dir, field, old_name, old_email, new_name, new_email,
             return
         cfg["newer"] = newer
 
-    # Field-specific sidecar name: --reauthor and --recommitter can run in
-    # the SAME invocation, sharing one run directory.
+    # per-field name: --reauthor and --recommitter can share one run directory.
+    # A JSON sidecar keeps quotes in identities from breaking the generated code.
     cfg_path = _tmp_path(run_dir, f"{field}.json")
     cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
 
@@ -783,13 +696,11 @@ def rewrite_identity(run_dir, field, old_name, old_email, new_name, new_email,
 
 
 def reauthor(run_dir, old_name, old_email, new_name, new_email, stop_full=None, all_refs=False):
-    """Rewrite the AUTHOR identity. See rewrite_identity()."""
     return rewrite_identity(run_dir, "author", old_name, old_email, new_name, new_email,
                             stop_full=stop_full, all_refs=all_refs)
 
 
 def recommitter(run_dir, old_name, old_email, new_name, new_email, stop_full=None, all_refs=False):
-    """Rewrite the COMMITTER identity. See rewrite_identity()."""
     return rewrite_identity(run_dir, "committer", old_name, old_email, new_name,
                             new_email, stop_full=stop_full, all_refs=all_refs)
 
@@ -799,7 +710,7 @@ def main():
         try:
             _stream.reconfigure(encoding="utf-8", errors="replace")  # pyright: ignore[reportAttributeAccessIssue]
         except (AttributeError, ValueError, OSError):
-            pass  # not a reconfigurable stream (redirected/piped)
+            pass  # redirected or piped
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"reauthor {__version__}")
     ap.add_argument("--recent", nargs=3, metavar=("N", "NAME", "EMAIL"))

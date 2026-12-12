@@ -10,7 +10,6 @@ _DEPENDABOT = ("dependabot[bot]", "dependabot[bot]@users.noreply.github.com")
 
 
 def _repo(tmp):
-    """Commits with no, one lower-case and two trailers -> (repo, hashes)."""
     d = os.path.join(tmp, "repo")
     return d, _util.repo(d, ["first missing", "second lower-case trailer\n\nco-authored-by: Bot <bot@example.com>",
                              "third multi trailer\n\nCo-Authored-By: Bot <bot@example.com>\n"
@@ -37,8 +36,7 @@ def test_records_carry_six_fields_from_real_git(tmp):
 
 
 def test_main_report_and_exit_status_per_range(tmp):
-    """Whole stdout and stderr: the one gap fails the summary, an empty range
-    succeeds and a bad range is git's error, exit 2."""
+    """Checks the whole stdout and stderr."""
     d, hashes = _repo(tmp)
     summary = ["3 commits, 2 co-authored, 1 missing", "", "By author (1 distinct; the git author field):",
                "      3  Tester <tester@example.com>", "", "By trailer (commits; a commit may carry more than one):",

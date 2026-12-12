@@ -1,13 +1,8 @@
 name: ratchet push
 
-# Commits the records a green tests run on main staged as ratchet-<leg>
-# artifacts. The deploy key reaches only this job, which checks out no code:
-# git plumbing in a bare repository writes the data blobs, and python3 -I
-# runs only this file's own checks of each record against main's.
+# The deploy key reaches only this job, which checks out no code: git plumbing in a bare repository writes the blobs.
 on:
-  # The job's `if:` admits push runs reporting branch main, a tag named main
-  # too; the push step's commit, repository and ancestry checks refuse the
-  # rest. Nothing from an artifact or a tree is executed.
+  # The job's `if:` also admits a tag named main; the push step's commit, repository and ancestry checks refuse it.
   workflow_run:  # zizmor: ignore[dangerous-triggers]
     workflows: [tests]
     types: [completed]
@@ -22,8 +17,7 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.conclusion == 'success'
     environment: main-push
-    # On the job, so only admitted runs share the group. Queued, never
-    # cancelled (a cancel could land between commit and push): up to 100 wait.
+    # On the job, so only admitted runs share the group. Queued, never cancelled: a cancel could land between commit and push.
     concurrency:
       group: ratchet-push
       cancel-in-progress: false

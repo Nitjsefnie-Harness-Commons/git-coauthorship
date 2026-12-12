@@ -61,13 +61,7 @@ else:
 
 __version__ = "1.1.0"
 
-# NUL as field separator. Git refuses to commit text containing NUL, so this
-# is guaranteed not to appear inside %H / %an / %ad / %s / %B. Earlier
-# versions used 0x1f / 0x1e (ASCII unit / record separators), which broke on
-# the rare commit whose own message documented those bytes verbatim — e.g.
-# a commit titled "strip stray control bytes" that quotes raw 0x1f / 0x1e in
-# its body. `git log -z` puts a NUL between commits, %x00 puts NUL between
-# fields; one `split(b'\x00')` recovers every field cleanly.
+# NUL separates fields: git refuses to commit text containing NUL, unlike 0x1f / 0x1e, which a commit message can quote.
 _SEP = b"\x00"
 
 # The name excludes `+`, so only a numeric `<id>+` may prefix it.
@@ -76,17 +70,9 @@ _BOT_EMAIL = re.compile(
 
 
 def git_log_records(repo, revrange):
-    """Return [(hash, author, email, date, subject, trailers), ...] newest-first.
-
-    `trailers` is the trailer block AS GIT PARSES IT (`%(trailers:only,unfold)`),
-    not the raw message: a `Co-Authored-By:` line with no blank line before it
-    is body text to git and to GitHub, so counting it here made the audit
-    report a commit as co-authored that git, GitHub and the push gate do not.
-
-    One `git log` call (no per-commit subprocess). Cross-platform: relies
-    only on git + stdlib, no POSIX-only calls."""
-    # %x00 emits a literal NUL between fields; -z emits a literal NUL between
-    # commits. Six fields per commit → six NULs per commit in the stream.
+    # `trailers` is the trailer block as git parses it, not the raw message: a
+    # `Co-Authored-By:` line with no blank line before it is body text to git and GitHub.
+    # Six fields per commit: six NULs per commit in the stream.
     fmt = "%H%x00%an%x00%ae%x00%ad%x00%s%x00%(trailers:only,unfold)"
     cmd = [*GIT]
     if repo:
@@ -104,17 +90,14 @@ def git_log_records(repo, revrange):
         print(f"ERROR: git log failed: {detail}", file=sys.stderr)
         sys.exit(2)
 
-    # Split on NUL bytes BEFORE decoding so any UTF-8 oddities in field
-    # content can't corrupt the separator search.
+    # Split before decoding so odd UTF-8 in a field cannot corrupt the separator search.
     tokens = proc.stdout.split(_SEP)
-    # The stream ends with a trailing NUL after the last commit's body, so
-    # the final token is empty. Drop it.
+    # The stream ends with a NUL, so the final token is empty.
     if tokens and not tokens[-1]:
         tokens.pop()
 
     records = []
-    # Every six tokens form one commit. If git ever emits a malformed
-    # stream, the tail is silently dropped (defensive).
+    # A malformed tail is silently dropped.
     for i in range(0, len(tokens) - len(tokens) % 6, 6):
         h, an, ae, ad, s, body = (
             tokens[i].decode("utf-8", "replace"),
@@ -129,12 +112,6 @@ def git_log_records(repo, revrange):
 
 
 def tally_authors(records):
-    """{'Name <email>': commit count} — the AUTHOR field, not trailers.
-
-    Distinct from the co-author tally: this is who git records as having
-    written each commit. An agent showing up here rather than in a
-    Co-Authored-By trailer is the misattribution `reauthor.py --reauthor`
-    exists to correct."""
     out = {}
     for rec in records:
         key = f"{rec[1]} <{rec[2]}>"
@@ -143,17 +120,11 @@ def tally_authors(records):
 
 
 def is_bot_author(name, email):
-    """Both the name and the email must be a GitHub bot's: anyone can name
-    themselves `x[bot]`, and a bot address under another name is not the
-    automation committing."""
+    # Both must match: anyone can name themselves `x[bot]`, and a bot address under another name is not the automation committing.
     return name.endswith("[bot]") and _BOT_EMAIL.fullmatch(email) is not None
 
 
 def coauthor_trailers(body):
-    """Return the list of Co-Authored-By trailer values in a commit body.
-
-    Empty list means the commit carries no trailer (not co-authored). A
-    commit may legitimately have more than one."""
     return COAUTHOR.findall(body)
 
 

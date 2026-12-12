@@ -1,25 +1,9 @@
 name: audit
 
-# Dependency vulnerability gate: Nitjsefnie-Actions/dependency-audit runs
 # pip-audit over every requirements manifest, each audited alone.
-#
-# There is NO backend/requirements.txt here: the runtime is pure stdlib,
-# with zero third-party imports. So this gate covers the toolchain — every
-# CI tool's manifest — which is a smaller surface than the sibling repos
-# have but not an empty one: those tools run in CI with the repository
-# token, and a compromised one is a supply-chain problem even though it
-# never ships.
-#
-# WHY THE CRON IS THE IMPORTANT TRIGGER. Every other gate in this repo
-# answers "did this commit break something", so push is the natural trigger.
-# This one answers "is a version we froze months ago still safe", and that
-# answer changes when a stranger publishes an advisory, with no commit here
-# to hang it on.
-#
-# This gate FAILS the build rather than filing an advisory. When a fix
-# genuinely is not available yet, add the advisory to ignore-vulns below
-# WITH a comment saying why and what would clear it — never silence the
-# whole gate.
+# The runtime is stdlib-only, so this gate covers the CI toolchain, which runs with the repository token.
+# The cron matters most: the answer changes when an advisory is published, with no commit to trigger it.
+# When no fix exists yet, add the advisory to ignore-vulns with a comment saying why and what would clear it.
 
 on:
   push:

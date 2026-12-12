@@ -1,6 +1,4 @@
-"""A reader for the YAML subset these workflows use, for the suites that hold a
-gate list to the workflow files; any other shape refuses, since a guessed
-shape is a smaller, green set."""
+"""A reader for the YAML subset these workflows use; any other shape refuses, since a guessed shape is a smaller, green set."""
 
 import re
 

@@ -9,7 +9,6 @@ GIT = ["git", "-c", "trailer.separators=:"]
 
 
 def messages(*revs):
-    """hash -> (message, %(trailers) block)."""
     out = subprocess.check_output(
         [*GIT, "log", "-z", "--format=%H%x00%B%x00%(trailers)", *revs],
         timeout=300)
@@ -19,7 +18,6 @@ def messages(*revs):
 
 
 def with_trailer(message, block, trailer, replace=False):
-    """Join `trailer` to `block`, or open a paragraph."""
     if not block:
         return message.rstrip("\n") + f"\n\n{trailer}\n"
     start = message.rfind("\n" + block) + 1
@@ -40,8 +38,6 @@ def with_trailer(message, block, trailer, replace=False):
 
 
 def renamed(message, block, old, new):
-    """`message` with `new` for regex `old`
-    opening each co-author trailer value in `block`."""
     lines = block.split("\n")
     for i, line in enumerate(lines):
         value = re.match(old, trailer[1], re.I | re.A) if (trailer := COAUTHOR.match(line)) else None
@@ -56,7 +52,7 @@ def renamed(message, block, old, new):
 
 
 def _parsed_layout(lines):
-    """git parses a block only while trailers * 3 >= other lines (right for a block git parsed)."""
+    # git parses a block only while trailers * 3 >= other lines.
     trailer, kinds = False, []
     for line in lines:
         if line[:1] not in (" ", "\t"):

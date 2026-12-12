@@ -1,5 +1,4 @@
-"""Pin the release path's write-token split over every workflow, and run the
-tag and wait steps' own `run:` text against stub commands."""
+"""Pin the release path's write-token split and run the tag and wait steps against stub commands."""
 import importlib.util
 import json
 import os
@@ -48,7 +47,6 @@ def permissions(lines: list[str], entry: tuple[str | None, int, int] | None, ind
 
 
 def text_of(lines: list[str], entry: tuple[str | None, int, int], indent: int) -> str:
-    """A key's scalar; a folded or literal block joined by single spaces."""
     value, start, end = entry
     if value is not None and yml.BLOCK_SCALAR.match(value.strip()):
         return " ".join(yml.block_scalar(lines, start - 1, indent, end)[0].split())
@@ -80,7 +78,6 @@ def job_steps(lines: list[str], entry: tuple[str | None, int, int]) -> list[Step
 
 
 def jobs(name: str) -> dict[str, dict]:
-    """Each job's effective contents level, needs, `if:` and steps."""
     lines = lists.read(name).splitlines()
     top = yml.top_level_keys(lines, "permissions")
     if len(top) > 1:
@@ -114,8 +111,6 @@ def tracked() -> tuple[str, ...]:
 
 
 def repository_code(step: Step, files: tuple[str, ...]) -> list[str]:
-    """What in a step runs or reads the tree: a checkout, a local action, a
-    tracked path or an interpreter named in its `run:`."""
     uses = step.get("uses", "")
     reasons = [uses] if uses.startswith(("actions/checkout@", "./")) else []
     words = yml.candidates(step.get("run", ""))

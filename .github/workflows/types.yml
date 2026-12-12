@@ -1,14 +1,7 @@
 name: types
 
-# pyright over the shipped package. The suites are excluded in
-# pyrightconfig.json: they load their targets by path and reach into module
-# internals on purpose, which a type checker can only ever call an error.
-#
-# pythonPlatform is "All" rather than the runner's: these tools read
-# Windows-spelled paths on a Linux box and vice versa, and the branches for
-# each are guarded at runtime, not by the platform the check happens to run on.
-#
-# No runtime dependencies to install -- the package is stdlib-only.
+# The suites are excluded in pyrightconfig.json: they load their targets by path and reach into module internals on purpose.
+# pythonPlatform is "All": the tools read Windows-spelled paths on Linux and vice versa, guarded at runtime.
 
 on:
   push:
@@ -20,9 +13,7 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Least privilege: this job only reads the tree. Without an explicit
-# block it inherits the repository default, which can be read/write
-# for the whole token.
+# Without an explicit block the token inherits the repository default, possibly read/write.
 permissions:
   contents: read
 
@@ -38,8 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Nothing in this job pushes. Leaving the token in
-          # .git/config lets any later step reuse it.
+          # Nothing here pushes; a token left in .git/config is reusable by later steps.
           persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

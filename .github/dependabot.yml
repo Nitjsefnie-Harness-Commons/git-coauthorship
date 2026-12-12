@@ -13,12 +13,12 @@ updates:
       time: "04:30"
       timezone: Etc/UTC
     open-pull-requests-limit: 5
-    # `include: scope` adds classification: `build(deps-dev): ...` only
-    # when every bump is in requirements-dev.txt ("dev" in the name).
+    # `include: scope` gives `build(deps-dev): ...` when every bump is in
+    # requirements-dev.txt.
     commit-message:
       prefix: build
       include: scope
-    # Bumps are checked only against the Python version, so pins that move
+    # Bumps are checked against the Python version only, so pins that move
     # together share one pull request.
     groups:
       pip:
@@ -30,16 +30,15 @@ updates:
           - "*"
     # A group cannot lift a parent's bound, so each pin skips the update
     # types a pinned parent's bound refuses whole (pylint's astroid<=4.4,
-    # isort<10), read from each manifest's installed metadata; a bound that
+    # isort<10), read from the manifests' installed metadata; a bound that
     # refuses part of a type (packageurl-python<2 from 0.x) is not held.
-    # A parent release that raises a pin's floor into a held range (a
-    # pylint needing a newer astroid) opens a group pull request whose
-    # install fails until the pins are regenerated with the manifest
-    # header's command. After any regeneration, re-derive this list from the
-    # manifests' installed metadata: a parent that raises a cap without
-    # raising its floor fails nothing and leaves the list wider than the
-    # bound. `update-types` ignores bind version updates only: a security
-    # update still proposes its fix.
+    # A parent release that raises a pin's floor into a held range opens a
+    # group pull request whose install fails until the pins are regenerated
+    # with the manifest header's command. Re-derive this list after any
+    # regeneration: a parent that raises a cap without its floor fails
+    # nothing and leaves the list wider than the bound. `update-types`
+    # ignores bind version updates only: a security update still proposes
+    # its fix.
     ignore:
       - dependency-name: astroid
         update-types: ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
@@ -97,10 +96,10 @@ updates:
         patterns:
           - "*"
 
-  # The perf image's digest. A bump changes the counted toolchain: when the
-  # image builds, its pull request passes once a rebaseline commit is added;
-  # a base with a libc6 newer than its own snapshot fails the build (apt exit
-  # 100) and needs a newer base or a hand fix. 3.14 stays the line.
+  # The perf image's digest. A bump changes the counted toolchain: its pull
+  # request passes once a rebaseline commit is added; a base with a libc6
+  # newer than its own snapshot fails the build (apt exit 100) and needs a
+  # newer base or a hand fix. 3.14 stays the line.
   - package-ecosystem: docker
     directory: "/docker/perf"
     schedule:

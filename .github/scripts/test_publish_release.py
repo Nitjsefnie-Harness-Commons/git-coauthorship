@@ -1,5 +1,4 @@
-"""Run release.yml's publish step, read out of the workflow, against a stub
-`gh` and pin every call it makes."""
+"""Run release.yml's publish step against a stub `gh` and pin every call it makes."""
 import importlib.util
 import json
 import os
@@ -21,7 +20,6 @@ spec.loader.exec_module(yml)
 
 
 def step_run(text: str, name: str) -> str:
-    """The `run: |` body of the one step named `name`; refuses any other count."""
     lines = text.splitlines()
     starts = [index for index, line in enumerate(lines) if line.strip() == f"- name: {name}"]
     if len(starts) != 1:
