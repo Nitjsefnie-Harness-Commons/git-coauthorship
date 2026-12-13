@@ -4,52 +4,52 @@
     1140
   ],
   ".github/workflows/actionlint.yml": [
-    2038,
-    3276
+    1561,
+    3664
   ],
   ".github/workflows/audit.yml": [
-    900,
-    1831
+    334,
+    1263
   ],
   ".github/workflows/codeql.yml": [
-    1028,
-    1822
+    708,
+    1690
   ],
   ".github/workflows/lint.yml": [
-    575,
-    1635
+    431,
+    1699
   ],
   ".github/workflows/pr-gate.yml": [
-    427,
-    1095
+    194,
+    831
   ],
   ".github/workflows/release.yml": [
-    1006,
-    3981
+    627,
+    3773
   ],
   ".github/workflows/tag.yml": [
-    2798,
-    5711
+    1844,
+    6702
   ],
   ".github/workflows/tests.yml": [
-    1916,
-    7831
+    1276,
+    7191
   ],
   ".github/workflows/types.yml": [
-    642,
-    1237
+    355,
+    997
   ],
   "git_coauthorship/__init__.py": [
-    341,
-    360
+    133,
+    152
   ],
   "git_coauthorship/author_stats.py": [
-    3561,
-    7032
+    2578,
+    6414
   ],
   "git_coauthorship/reauthor.py": [
-    11362,
-    31679
+    7519,
+    28297
   ],
   "tests/_util.py": [
     986,
