@@ -29,8 +29,8 @@ updates:
         patterns:
           - "*"
     # A group cannot lift a parent's bound, so each pin skips the update
-    # types a pinned parent's bound refuses whole (pylint's astroid<=4.4,
-    # isort<10), read from the manifests' installed metadata; a bound that
+    # types a pinned parent's bound refuses whole (pylint's isort<10),
+    # read from the manifests' installed metadata; a bound that
     # refuses part of a type (packageurl-python<2 from 0.x) is not held.
     # A parent release that raises a pin's floor into a held range opens a
     # group pull request whose install fails until the pins are regenerated
@@ -40,8 +40,6 @@ updates:
     # ignores bind version updates only: a security update still proposes
     # its fix.
     ignore:
-      - dependency-name: astroid
-        update-types: ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: defusedxml
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: mccabe
