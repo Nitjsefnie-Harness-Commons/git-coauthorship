@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
 
       - id: plan
-        uses: Nitjsefnie-Actions/test-ratchet/plan@ad9a454a21ff400a876589fab123435436ae2cc0 # v2.5.3
+        uses: Nitjsefnie-Actions/test-ratchet/plan@0d132f68155afa0c2fa30558d4b5bbd919695709 # v2.6.0
         with:
           tests: tests/**/test_*.py
           times: .github/test-times.json
@@ -70,7 +70,7 @@ jobs:
       - name: Run every test
         # Windows runs outside test-ratchet until Nitjsefnie-Actions/test-ratchet#131 is fixed.
         if: runner.os != 'Windows'
-        uses: Nitjsefnie-Actions/test-ratchet/run@ad9a454a21ff400a876589fab123435436ae2cc0 # v2.5.3
+        uses: Nitjsefnie-Actions/test-ratchet/run@0d132f68155afa0c2fa30558d4b5bbd919695709 # v2.6.0
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO: "1"
@@ -87,7 +87,7 @@ jobs:
         # After a failed serial run, so one red leg shows both modes; not after
         # a failed install, which would only report the same failure twice.
         if: ${{ !cancelled() && steps.install.conclusion == 'success' && runner.os != 'Windows' }}
-        uses: Nitjsefnie-Actions/test-ratchet/run@ad9a454a21ff400a876589fab123435436ae2cc0 # v2.5.3
+        uses: Nitjsefnie-Actions/test-ratchet/run@0d132f68155afa0c2fa30558d4b5bbd919695709 # v2.6.0
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           GIT_COAUTHORSHIP_REQUIRE_FILTER_REPO: "1"
@@ -131,7 +131,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: Nitjsefnie-Actions/test-ratchet/report@ad9a454a21ff400a876589fab123435436ae2cc0 # v2.5.3
+      - uses: Nitjsefnie-Actions/test-ratchet/report@0d132f68155afa0c2fa30558d4b5bbd919695709 # v2.6.0
         with:
           github-token: ${{ github.token }}
           cell: ubuntu-latest-py3.15
