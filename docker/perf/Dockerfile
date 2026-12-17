@@ -4,9 +4,10 @@
 FROM python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 
 # Each `URIs:` line takes the snapshot URL in the comment above it, plus the same archive as of the base's last dpkg
-# action, since the base can ship packages newer than its own snapshot; a base that names none fails the build.
-# Every source a base package came from is pinned to the installed version and nothing may be removed, so apt
-# fails rather than move a base package (libc6-dbg, which valgrind needs, can only match the base's libc6).
+# action, since the base can ship packages newer than its own snapshot; a base that names no snapshot or has no
+# dpkg log fails the build. Every source a base package came from is pinned to the installed version, so a sibling
+# binary (libc6-dbg, which valgrind needs) matches the base's, and every base package is held and nothing may be
+# removed, so apt fails rather than move one.
 RUN set -eu \
  && installed="$(tail -n 1 /var/log/dpkg.log | awk '{ gsub(/[-:]/, ""); print $1 "T" $2 "Z" }')" \
  && case "$installed" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z) ;; *) exit 3 ;; esac \
@@ -18,10 +19,11 @@ RUN set -eu \
          { print } END { if (rewritten < 1) exit 3 }' /etc/apt/sources.list.d/debian.sources > /tmp/debian.sources \
  && mv /tmp/debian.sources /etc/apt/sources.list.d/debian.sources \
  && cat /etc/apt/sources.list.d/debian.sources \
- && dpkg-query -W -f '${db:Status-Abbrev} ${source:Package} ${Version}\n' \
-  | awk '$1 == "ii" && !seen[$2 " " $3]++ { printf "Package: src:%s\nPin: version %s\nPin-Priority: 1001\n\n", $2, $3 }' \
-  > /etc/apt/preferences.d/base-packages \
+ && dpkg-query -W -f '${db:Status-Abbrev} ${binary:Package} ${source:Package} ${Version}\n' > /tmp/installed \
+ && awk '$1 == "ii" && !seen[$3 " " $4]++ { printf "Package: src:%s\nPin: version %s\nPin-Priority: 1001\n\n", $3, $4 }' \
+        /tmp/installed > /etc/apt/preferences.d/base-packages \
  && test -s /etc/apt/preferences.d/base-packages \
+ && awk '$1 == "ii" { print $2 }' /tmp/installed | xargs apt-mark hold > /dev/null \
  && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update -q \
  && apt-get -o Acquire::Retries=3 install -y -q --no-install-recommends --no-remove valgrind git \
  && rm -rf /var/lib/apt/lists/* \

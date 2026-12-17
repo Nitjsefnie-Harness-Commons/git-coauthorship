@@ -98,15 +98,14 @@ and stopped before git-filter-repo rewrites anything. The count runs in the
 image `docker/perf/Dockerfile` builds: Python at a pinned digest, with
 valgrind and git from the Debian snapshots that base image's own content
 dates (the one it names as its source, and the same archives as of its last
-`/var/log/dpkg.log` entry), and every package the base ships pinned to its
+`/var/log/dpkg.log` entry), and every package the base ships held at its
 installed version, so the digest fixes every package and none of the base's
-moves. A toolchain change is therefore always a commit, Dependabot's digest
-bump included: its pull request reads "not compared" until it carries the
-rebaseline commit. A base those snapshots cannot extend without moving one of
-its packages (valgrind needs libc6-dbg at its libc6's exact revision) fails
+packages moves. A toolchain change is therefore always a commit, Dependabot's
+digest bump included: its pull request reads "not compared" until it carries
+the rebaseline commit. A base those snapshots cannot extend without moving one
+of its packages (valgrind needs libc6-dbg at its libc6's exact revision) fails
 the image build with apt's exit 100, and the bump needs a newer base or a hand
-fix. It counts the instructions the
-Python process retires. git runs uncounted: it is a separate C program, so
+fix. It counts the instructions the Python process retires. git runs uncounted: it is a separate C program, so
 its count would move with git releases rather than this code, while the Python side of every git call (spawning it, reading and
 parsing its output) is still counted. The gate fails when a count exceeds
 its budget in `.github/perf-budgets.json` by more than `tolerance_pct`, when
