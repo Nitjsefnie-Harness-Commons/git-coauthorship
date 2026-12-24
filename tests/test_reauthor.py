@@ -451,6 +451,17 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
             assert _state(d) == before and "Saved working directory" not in r.stdout, (n, said, r.stdout)  # not "auto-stash": a failed stash's error quotes it
 
 
+def test_recent_non_numeric_count_is_a_usage_error_not_a_traceback(tmp):
+    """argparse owns bad option values: a one-line error, the usage line, exit 2, before anything is touched."""
+    _util.repo(d := os.path.join(tmp, "r"), ["zero"], OLD)
+    before = _state(d)
+    r = _reauthor(d, "--recent", "two", *NEW, code=2, env=_util.bare_env())
+    assert "invalid int value: 'two'" in r.stderr, r.stderr
+    assert "usage: " in r.stderr, r.stderr  # argparse's line, not a traceback
+    assert "Traceback" not in r.stderr, r.stderr
+    assert _state(d) == before  # refused before any history was read
+
+
 def test_older_anchors_and_inherits_only_trailers_git_parses(tmp):
     _require_filter_repo()
     opus, human = "Co-authored-by: Opus 5 <o@example.invalid>", "Co-Authored-By: Human <h@example.invalid>"
