@@ -540,7 +540,7 @@ def tag_messages():
     object_format, objects = subprocess.check_output(
         ["git", "rev-parse", "--show-object-format", "--path-format=absolute", "--git-path", "objects"],
         timeout=60).removesuffix(b"\n").split(b"\n", 1)
-    # drop a hook's ref-update ban and what locates this repository; C-quoted alternates reach it
+    # drop what locates this repository and a hook's ref-update ban; the alternates entry is C-quoted, as a path may hold a line break
     throwaway_env = {k: v for k, v in os.environ.items() if k not in (
         "GIT_QUARANTINE_PATH", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY", "GIT_REPLACE_REF_BASE")}
     with tempfile.TemporaryDirectory() as refs:  # a ref per object, for git's own parse
