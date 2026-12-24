@@ -10,6 +10,22 @@ else:  # loaded by path
     from _trailers import messages, with_trailer
 
 
+def parse_with_recent(ap):
+    """Parse reauthor's arguments and convert --recent's N, or exit 2.
+
+    --recent takes three values (N NAME EMAIL), so type=int cannot apply to N
+    alone; a value that is not a whole number is refused the way argparse
+    refuses a bad option value: the usage line, one message naming the option
+    and the value, exit status 2, before any history is read."""
+    args = ap.parse_args()
+    if args.recent:
+        try:
+            args.recent[0] = str(int(args.recent[0]))
+        except ValueError:
+            ap.error(f"argument --recent: invalid int value: {args.recent[0]!r}")
+    return args
+
+
 def recent_range(n, stop_full, newer):
     if n < 0 or n == 0 and stop_full is None:  # 0 beside --stop-at rewrites nothing
         _refuse(f"--recent {n}: N must be at least 1.")

@@ -141,14 +141,14 @@ from pathlib import Path
 if __package__:
     from ._lock import run_lock
     from ._push import push, read_lease
-    from ._rebase import output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
+    from ._rebase import output_excludes, parse_with_recent, rebase_recent, recent_range, refuse_lost_output, restore
     from ._scope import announce_scope, refs_args, scope_lines, scope_refs
     from ._trailers import COAUTHOR, GIT, messages, renamed, with_trailer
 else:  # run as a script or loaded by path: no package to import it from
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _lock import run_lock
     from _push import push, read_lease
-    from _rebase import output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
+    from _rebase import output_excludes, parse_with_recent, rebase_recent, recent_range, refuse_lost_output, restore
     from _scope import announce_scope, refs_args, scope_lines, scope_refs
     from _trailers import COAUTHOR, GIT, messages, renamed, with_trailer
 
@@ -779,12 +779,7 @@ def main():
         help="Modifier for --rename: print the scope preflight and exit.",
     )
     ap.add_argument("--push", action="store_true")
-    args = ap.parse_args()
-    if args.recent:  # N converts here — type=int cannot apply to it alone — so a bad value is argparse's usage error, exit 2
-        try:
-            args.recent[0] = str(int(args.recent[0]))
-        except ValueError:
-            ap.error(f"argument --recent: invalid int value: {args.recent[0]!r}")
+    args = parse_with_recent(ap)
 
     if not (args.recent or args.older or args.all or args.rename or args.reauthor
             or args.recommitter):
