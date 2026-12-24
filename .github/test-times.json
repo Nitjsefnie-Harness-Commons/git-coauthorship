@@ -58,7 +58,8 @@
       ],
       "tests/test_reauthor.py": [
         71.19,
-        45.62
+        45.62,
+        76.3
       ]
     },
     "ubuntu-latest-py3.15-serial": {
