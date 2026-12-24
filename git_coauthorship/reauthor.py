@@ -797,6 +797,9 @@ def main():
 
 
 def _rewrite(args):
+    if subprocess.run(["git", "rev-parse", "-q", "--verify", "HEAD"], capture_output=True, check=False, timeout=60).returncode:
+        print("ERROR: the current branch has no commits, so there is nothing to rewrite.")
+        sys.exit(1)
     stop_full = resolve_stop_at(args.stop_at)
     if stop_full is not None:
         short = stop_full[:7]
@@ -811,8 +814,7 @@ def _rewrite(args):
 
     if args.all_refs and not (args.older or args.all or args.rename
                               or args.reauthor or args.recommitter):
-        print("ERROR: --all-refs widens --older, --all, --rename, --reauthor "
-              "and --recommitter; none of them was given.")
+        print("ERROR: --all-refs widens --older, --all, --rename, --reauthor and --recommitter; none of them was given.")
         sys.exit(1)
 
     if args.dry_run and (not args.rename or args.recent or args.older or args.all
@@ -860,9 +862,7 @@ def _rewrite(args):
 
         if args.rename:
             on, oe, nn, ne = args.rename
-            print(
-                f"[filter-repo] Renaming co-author: {on} <{oe}>  ->  {nn} <{ne}>"
-            )
+            print(f"[filter-repo] Renaming co-author: {on} <{oe}>  ->  {nn} <{ne}>")
             if window is not None:
                 print(f"[scope] author-date window restricts to {len(window)} commit(s).")
             rename_trailer(run_dir, on, oe, nn, ne, stop_full=stop_full,
