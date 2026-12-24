@@ -214,15 +214,11 @@ TRAILER = "Co-Authored-By: Opus 5 <noreply@anthropic.com>"
 # count line it prints, that count when scoped, widened and --stop-at bound).
 _LOG = "%B%an <%ae>|%cn <%ce>"
 _MODES = {
-    "--reauthor": (["--reauthor", *OLD, *NEW], f"{NEW[0]} <{NEW[1]}>|{OLD[0]}",
-                   "--reauthor: {} matching", (4, 7, 3)),
-    "--recommitter": (["--recommitter", *OLD, *NEW], f"{OLD[1]}>|{NEW[0]}",
-                      "--recommitter: {} matching", (4, 7, 3)),
+    "--reauthor": (["--reauthor", *OLD, *NEW], f"{NEW[0]} <{NEW[1]}>|{OLD[0]}", "--reauthor: {} matching", (4, 7, 3)),
+    "--recommitter": (["--recommitter", *OLD, *NEW], f"{OLD[1]}>|{NEW[0]}", "--recommitter: {} matching", (4, 7, 3)),
     "--older": (["--older", *NEW], f"By: {NEW[0]}", "Filling {} commits", (2, 2, 1)),
     "--all": (["--all", *NEW], f"By: {NEW[0]}", "", ()),
-    "--rename": (["--rename", "Opus 5", "noreply@anthropic.com", "Claude Opus 5",
-                  "noreply@anthropic.com"], "By: Claude Opus 5",
-                 "[rename] {} commit(s) carry", (2, 4, 2)),
+    "--rename": (["--rename", "Opus 5", "noreply@anthropic.com", "Claude Opus 5", "noreply@anthropic.com"], "By: Claude Opus 5", "[rename] {} commit(s) carry", (2, 4, 2)),
 }
 _REFS = ("feature", "main", "other", "refs/remotes/origin/main")
 
@@ -277,10 +273,8 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
         here = f"{tag} scope: the current branch — refs/heads/feature"
         scope, note, bound = [
             (here, f"{tag} Other refs are untouched. Pass --all-refs to rewrite the whole repository.", "HEAD"),
-            (f"{tag} scope: every ref in the repository — refs/custom/x, refs/heads/feature, refs/heads/main, "
-             "refs/heads/other, refs/remotes/origin/main, refs/tags/v1", None, None),
-            (f"{here}, bounded to {stop[:7]}..HEAD (--all-refs has no effect with --stop-at)",
-             f"{tag} Other refs are untouched.", f"{stop}..HEAD")][kind]
+            (f"{tag} scope: every ref in the repository — refs/custom/x, refs/heads/feature, refs/heads/main, refs/heads/other, refs/remotes/origin/main, refs/tags/v1", None, None),
+            (f"{here}, bounded to {stop[:7]}..HEAD (--all-refs has no effect with --stop-at)", f"{tag} Other refs are untouched.", f"{stop}..HEAD")][kind]
         line = next((x for x in out.splitlines() if x.startswith(f"{tag} scope: ")), "")
         argv, (wrote, counted, counts) = runs[0][1] if runs else [], _MODES[mode][1:]
         checks = {
@@ -294,10 +288,8 @@ def test_each_mode_rewrites_only_the_scope_it_prints(tmp):
             other = _git(d, "log", "-1", "--format=%B", "other").stdout
             checks.update({
                 "refs moved": {"feature", "other"} <= moved if kind == 1 else moved == {"feature"},
-                "reflogs": kind == 1 or all(reflogs) and reflogs == [
-                    _git(d, "reflog", "--format=%H", ref).stdout for ref in ("main", "other")],
-                "old objects": kind == 1 or all(
-                    _git(d, "cat-file", "-e", before[ref]).returncode == 0 for ref in ("feature", "main")),
+                "reflogs": kind == 1 or all(reflogs) and reflogs == [_git(d, "reflog", "--format=%H", ref).stdout for ref in ("main", "other")],
+                "old objects": kind == 1 or all(_git(d, "cat-file", "-e", before[ref]).returncode == 0 for ref in ("feature", "main")),
                 "rewrite": kind == 2 or wrote in _git(d, "log", f"--format={_LOG}").stdout,
                 "body text": f"work\n\n{TRAILER}\n\n" in _git(d, "log", "--format=%B").stdout, "hashes named": not _util.stale_hashes(d),
                 "tag messages": _git(d, "for-each-ref", "--format=%(contents)", "refs/tags").stdout + _git(d, "cat-file", "tag", *_git(d, "cat-file", "tag", "refs/tags/v1").stdout.split()[1:2]).stdout.partition("\n\n")[2] + "\n" == f"release\n\nquotes {TRAILER} here\n\n{TRAILER.replace('Opus', 'Claude Opus') if (mode, kind) == ('--rename', 1) else TRAILER}\n\n" * (2 + (kind == 1)),  # x's copy lands under refs/tags/refs/custom/x; then y's message
@@ -327,16 +319,14 @@ def test_runs_that_rewrite_nothing(tmp):
         _util.git(d, *args)  # the remote holds a `feature` this clone never fetched
     Path(d, "f.txt").write_text("edit\n")  # stashed, then popped
     for args, code, line in (
-            (["--all-refs", "--recent", "1", *NEW], 1, "ERROR: --all-refs widens --older, --all, --rename, "
-             "--reauthor and --recommitter; none of them was given."),
+            (["--all-refs", "--recent", "1", *NEW], 1, "ERROR: --all-refs widens --older, --all, --rename, --reauthor and --recommitter; none of them was given."),
             *[(["--dry-run", *mode], 1, "ERROR: --dry-run currently scopes --rename only.") for mode in (_MODES["--reauthor"][0], [*rename, "--recent", "1", *NEW])],  # --rename alone: --recent would rewrite first
             (["--dry-run", *rename], 0, "[rename] --dry-run: stopping before any rewrite."),
             (["--dry-run", "--push", *rename], 0, "[push] --dry-run: push skipped."),
             (["--rename", "Nobody", "n@example.com", *NEW], 0, none), (["--recent", "0", *NEW, "--stop-at", "HEAD"], 0, "[stop-at] Nothing to rebase — HEAD is at or before stop boundary."),
             (["--stop-at", "HEAD~1", *rename], 0, none), (["--recent", "-1", *NEW, "--stop-at", "HEAD~1"], 1, "ERROR: --recent -1: N must be at least 1.")):
         status, out, runs = _main_in(d, *args)
-        assert (status, runs, _tip(d, "HEAD"), _tip(remote, "feature")) == (code, [], head, _tip(d, "main")) \
-            and line in out.splitlines(), (args, out)
+        assert (status, runs, _tip(d, "HEAD"), _tip(remote, "feature")) == (code, [], head, _tip(d, "main")) and line in out.splitlines(), (args, out)
     assert (r := _reauthor(d, *_MODES["--reauthor"][0], code=1, log=Path(d, "f.txt"))).stdout.startswith("ERROR: this run's output goes to 'f.txt'") and _tip(d, "HEAD") == head, r.stdout  # a tracked log: every mode's auto-stash would take it
     for plant, pid in ((Path.write_text, "4242"), (lambda lock, _: lock.write_text("", encoding="utf-8"), "unknown"),  # a run still going (or killed before its cleanup), one killed before it wrote its PID,
                        *[(lambda lock, _: (lock.unlink(), lock.symlink_to("gone")), "unknown")] * (os.name != "nt")):  # and one that released it between this run's create and its read (a Windows link needs privileges)
@@ -349,6 +339,16 @@ def test_runs_that_rewrite_nothing(tmp):
     assert _util.lock_refusals() == 1, "two runs taking the lock at once were not told apart: one in, one refused"
     with contextlib.chdir(tmp):
         assert _RA.rename_scope("A", "a@x", X, False) == (None, [], {})
+
+
+def test_the_tag_scan_reads_every_tag_in_a_quarantine_and_in_a_path_holding_a_line_break(tmp):
+    for name in ("plain", 'a\nb\rc"d\\e')[:1 if os.name == "nt" else 2]:  # Windows cannot create the second
+        d, rename = _fixture(os.path.join(tmp, name)), _MODES["--rename"][0]
+        with mock.patch.dict(os.environ, GIT_QUARANTINE_PATH=os.path.join(d, ".git", "objects")), contextlib.chdir(d):  # as a pre-receive hook sets it: git refuses every ref update
+            for args, line in ((["--dry-run", *rename], "[rename] 4 commit(s) carry the old trailer; every descendant of one is rewritten with it."), (["--rename", "Nobody", "n@example.com", *NEW], "[rename] Nothing to rename — not running filter-repo.")):
+                code, out, runs = _main_in(d, "--all-refs", *args)
+                assert (code, runs) == (0, []) and line in out.splitlines(), (name, out)
+            assert len(_RA.rename_scope(*rename[1:3], X, True)[2]) == 3, name  # v1, x and y
 
 
 X, SOB = f"Co-Authored-By: {NEW[0]} <{NEW[1]}>", "Signed-off-by: Dev <dev@example.invalid>"
