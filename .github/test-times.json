@@ -70,7 +70,8 @@
       ],
       "tests/test_reauthor.py": [
         59.04,
-        38.27
+        38.27,
+        61.76
       ]
     },
     "macos-latest-py3.15": {
