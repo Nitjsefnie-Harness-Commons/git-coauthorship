@@ -141,14 +141,14 @@ from pathlib import Path
 if __package__:
     from ._lock import run_lock
     from ._push import push, read_lease
-    from ._rebase import output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
+    from ._rebase import RecentCount, output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
     from ._scope import announce_scope, refs_args, scope_lines, scope_refs
     from ._trailers import COAUTHOR, GIT, messages, renamed, with_trailer
 else:  # run as a script or loaded by path: no package to import it from
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _lock import run_lock
     from _push import push, read_lease
-    from _rebase import output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
+    from _rebase import RecentCount, output_excludes, rebase_recent, recent_range, refuse_lost_output, restore
     from _scope import announce_scope, refs_args, scope_lines, scope_refs
     from _trailers import COAUTHOR, GIT, messages, renamed, with_trailer
 
@@ -713,7 +713,7 @@ def main():
             pass  # redirected or piped
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"reauthor {__version__}")
-    ap.add_argument("--recent", nargs=3, metavar=("N", "NAME", "EMAIL"))
+    ap.add_argument("--recent", action=RecentCount, nargs=3, metavar=("N", "NAME", "EMAIL"))
     ap.add_argument("--older", nargs=2, metavar=("NAME", "EMAIL"))
     ap.add_argument(
         "--older-inherit",
@@ -822,7 +822,7 @@ def _rewrite(args):
         print("ERROR: --dry-run currently scopes --rename only.")
         sys.exit(1)
 
-    recent_n = int(args.recent[0]) if args.recent else 0
+    recent_n = args.recent[0] if args.recent else 0
     rebase_n = recent_range(recent_n, stop_full, commits_after_stop(stop_full) or []) if args.recent else 0
     refuse_lost_output(rebase_n)  # before anything moves
 

@@ -321,8 +321,7 @@ def test_runs_that_rewrite_nothing(tmp):
     for args, code, line in (
             (["--all-refs", "--recent", "1", *NEW], 1, "ERROR: --all-refs widens --older, --all, --rename, --reauthor and --recommitter; none of them was given."),
             *[(["--dry-run", *mode], 1, "ERROR: --dry-run currently scopes --rename only.") for mode in (_MODES["--reauthor"][0], [*rename, "--recent", "1", *NEW])],  # --rename alone: --recent would rewrite first
-            (["--dry-run", *rename], 0, "[rename] --dry-run: stopping before any rewrite."), (["--dry-run", "--push", *rename], 0, "[push] --dry-run: push skipped."), (["--rename", "Nobody", "n@example.com", *NEW], 0, none), (["--recent", "0", *NEW, "--stop-at", "HEAD"], 0, "[stop-at] Nothing to rebase — HEAD is at or before stop boundary."),
-            (["--stop-at", "HEAD~1", *rename], 0, none), (["--recent", "-1", *NEW, "--stop-at", "HEAD~1"], 1, "ERROR: --recent -1: N must be at least 1.")):
+            (["--dry-run", *rename], 0, "[rename] --dry-run: stopping before any rewrite."), (["--dry-run", "--push", *rename], 0, "[push] --dry-run: push skipped."), (["--rename", "Nobody", "n@example.com", *NEW], 0, none), (["--recent", "0", *NEW, "--stop-at", "HEAD"], 0, "[stop-at] Nothing to rebase — HEAD is at or before stop boundary."), (["--stop-at", "HEAD~1", *rename], 0, none), (["--recent", "-1", *NEW, "--stop-at", "HEAD~1"], 1, "ERROR: --recent -1: N must be at least 1.")):
         status, out, runs = _main_in(d, *args)
         assert (status, runs, _tip(d, "HEAD"), _tip(remote, "feature")) == (code, [], head, _tip(d, "main")) and line in out.splitlines(), (args, out)
     assert (r := _reauthor(d, *_MODES["--reauthor"][0], code=1, log=Path(d, "f.txt"))).stdout.startswith("ERROR: this run's output goes to 'f.txt'") and _tip(d, "HEAD") == head, r.stdout  # a tracked log: every mode's auto-stash would take it
@@ -333,6 +332,9 @@ def test_runs_that_rewrite_nothing(tmp):
         plant(lock := Path(d, ".git", "reauthor.lock"), pid)
         r = _reauthor(wt := os.path.join(tmp, "wt"), *_MODES["--reauthor"][0], "--stop-at", "missing", code=1)  # another worktree; refused before --stop-at is read
         assert _tip(wt, "HEAD") == other and not r.stderr and r.stdout.splitlines() == [f"ERROR: another reauthor run (PID {pid}) holds {lock}; no history was changed.", f"Wait for it to finish. If that process is gone, delete {lock} and run again."], (r.stdout, r.stderr)
+    for n in ("two", "1.5", "0x10"):  # the lock is still held, so a count refused only after it would report the lock instead
+        before, r = _state(d), _reauthor(d, "--recent", n, *NEW, code=2)
+        assert r.stderr.endswith(f"error: argument --recent: invalid int value: '{n}'\n") and "Traceback" not in r.stderr and not r.stdout and _state(d) == before, (n, r.stdout, r.stderr)
     with mock.patch.dict(_RA.run_lock.__wrapped__.__globals__, os=mock.Mock(O_CREAT=os.O_CREAT, O_EXCL=os.O_EXCL, O_WRONLY=os.O_WRONLY, open=mock.Mock(side_effect=PermissionError(13, "Permission denied")))):  # a lock no run may create, as Windows says of a directory there
         status, out, runs = _main_in(d, *_MODES["--reauthor"][0])
     assert (status, runs, out.splitlines()) == (1, [], [f"ERROR: cannot create {lock}: Permission denied; no history was changed."]), out
@@ -423,9 +425,7 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
     lost = "ERROR: this run's output goes to '"  # paths are quoted; a fourth item: the untracked file the output is redirected into, in whose directory the run starts
     rows = [("2", side, "ERROR: --recent 2 reaches merge commit "), ("4", two, "ERROR: --recent 4 exceeds the 3 commits"),
             ("1", [*two, lambda d: Path(d, ".git", "rebase-merge").mkdir()], "ERROR: a rebase is already in progress"), ("3", two, "Done."), ("0", two, "ERROR: --recent 0: N must be at least 1."), ("-1", two, "ERROR: --recent -1: N"),
-            ("1", [["mv", "f.txt", "g.txt"], ["commit", "-q", "-m", "moved"]], lost + "f.txt", "f.txt"),
-            ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"]], lost + "f.txt/y", "f.txt/y"),
-            ("1", [["read-tree", "--prefix=u/", "HEAD"], ["commit", "-q", "-m", "under"], ["rm", "-rq", "--cached", "u"], ["commit", "-q", "-m", "out"]], lost + "u", "u"),
+            ("1", [["mv", "f.txt", "g.txt"], ["commit", "-q", "-m", "moved"]], lost + "f.txt", "f.txt"), ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"]], lost + "f.txt/y", "f.txt/y"), ("1", [["read-tree", "--prefix=u/", "HEAD"], ["commit", "-q", "-m", "under"], ["rm", "-rq", "--cached", "u"], ["commit", "-q", "-m", "out"]], lost + "u", "u"),
             ("1", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"], lambda d: Path(d, ".git", "info", "exclude").write_text("f.txt\n")], lost + "f.txt", "f.txt"),  # ignored
             ("1", [["update-ref", "refs/stash/x", "HEAD"]], "Cannot save the current status", "inside.log"),  # a stash git cannot make
             ("3", two, "Done.", "sub/out.log"), ("3", [["rm", "-q", "f.txt"], ["commit", "-q", "-m", "gone"]], "Done.", "f.tx[t]")]  # the last two stash their own change: an edit over the user's stash, an untracked f.txt the range deletes

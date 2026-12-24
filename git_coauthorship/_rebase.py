@@ -1,4 +1,5 @@
 """The --recent rebase."""
+import argparse
 import os
 import stat
 import subprocess
@@ -8,6 +9,17 @@ if __package__:
     from ._trailers import messages, with_trailer
 else:  # loaded by path
     from _trailers import messages, with_trailer
+
+
+class RecentCount(argparse.Action):
+    """Parses N; type=int would also apply to NAME and EMAIL."""
+
+    def __call__(self, parser, namespace, values: list[str], option_string=None):
+        n, *identity = values
+        try:
+            setattr(namespace, self.dest, [int(n), *identity])
+        except ValueError as exc:
+            raise argparse.ArgumentError(self, f"invalid int value: {n!r}") from exc
 
 
 def recent_range(n, stop_full, newer):
