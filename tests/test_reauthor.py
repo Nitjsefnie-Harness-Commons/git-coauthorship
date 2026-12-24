@@ -321,13 +321,13 @@ def test_runs_that_rewrite_nothing(tmp):
     for args, code, line in (
             (["--all-refs", "--recent", "1", *NEW], 1, "ERROR: --all-refs widens --older, --all, --rename, --reauthor and --recommitter; none of them was given."),
             *[(["--dry-run", *mode], 1, "ERROR: --dry-run currently scopes --rename only.") for mode in (_MODES["--reauthor"][0], [*rename, "--recent", "1", *NEW])],  # --rename alone: --recent would rewrite first
-            (["--dry-run", *rename], 0, "[rename] --dry-run: stopping before any rewrite."),
-            (["--dry-run", "--push", *rename], 0, "[push] --dry-run: push skipped."),
-            (["--rename", "Nobody", "n@example.com", *NEW], 0, none), (["--recent", "0", *NEW, "--stop-at", "HEAD"], 0, "[stop-at] Nothing to rebase — HEAD is at or before stop boundary."),
+            (["--dry-run", *rename], 0, "[rename] --dry-run: stopping before any rewrite."), (["--dry-run", "--push", *rename], 0, "[push] --dry-run: push skipped."), (["--rename", "Nobody", "n@example.com", *NEW], 0, none), (["--recent", "0", *NEW, "--stop-at", "HEAD"], 0, "[stop-at] Nothing to rebase — HEAD is at or before stop boundary."),
             (["--stop-at", "HEAD~1", *rename], 0, none), (["--recent", "-1", *NEW, "--stop-at", "HEAD~1"], 1, "ERROR: --recent -1: N must be at least 1.")):
         status, out, runs = _main_in(d, *args)
         assert (status, runs, _tip(d, "HEAD"), _tip(remote, "feature")) == (code, [], head, _tip(d, "main")) and line in out.splitlines(), (args, out)
     assert (r := _reauthor(d, *_MODES["--reauthor"][0], code=1, log=Path(d, "f.txt"))).stdout.startswith("ERROR: this run's output goes to 'f.txt'") and _tip(d, "HEAD") == head, r.stdout  # a tracked log: every mode's auto-stash would take it
+    for args in ([*rename, "--all-refs", "--dry-run"], _MODES["--reauthor"][0]):
+        assert ((r := _reauthor(remote, *args, code=1)).stdout, r.stderr) == ("ERROR: there is no work tree here (a bare repository, or a directory inside .git); run this in a clone or worktree that has one.\n", ""), (args, r.stdout, r.stderr)
     for plant, pid in ((Path.write_text, "4242"), (lambda lock, _: lock.write_text("", encoding="utf-8"), "unknown"),  # a run still going (or killed before its cleanup), one killed before it wrote its PID,
                        *[(lambda lock, _: (lock.unlink(), lock.symlink_to("gone")), "unknown")] * (os.name != "nt")):  # and one that released it between this run's create and its read (a Windows link needs privileges)
         plant(lock := Path(d, ".git", "reauthor.lock"), pid)

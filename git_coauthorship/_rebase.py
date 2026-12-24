@@ -73,6 +73,10 @@ def output_excludes():
 
 
 def refuse_lost_output(n):
+    if subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, check=False, timeout=120).returncode:
+        _refuse("there is no work tree here (a bare repository, or a directory inside .git); "
+                "run this in a clone or worktree that has one.")
+
     # The run moves a tracked file (auto-stash) or one the last n commits write.
     def paths(top):
         found = _paths(top, "ls-files", "-z")
