@@ -9,9 +9,13 @@ from pathlib import Path
 @contextlib.contextmanager
 def run_lock():
     """Hold the lock all worktrees of a repository share."""
-    common = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                                     timeout=120).decode().strip()
-    lock = Path(common, "reauthor.lock")
+    common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                            capture_output=True, check=False, timeout=120)
+    if common.returncode:  # git's own reason: a repository it refuses to open fails here too
+        why = " ".join(common.stderr.decode(errors="replace").split()).removeprefix("fatal: ")
+        print(f"ERROR: git cannot open a repository here: {why}")
+        sys.exit(1)
+    lock = Path(common.stdout.decode().strip(), "reauthor.lock")
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError:

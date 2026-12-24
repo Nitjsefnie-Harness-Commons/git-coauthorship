@@ -37,7 +37,7 @@ def _tracked(tmp):
 
 def _reauthor(d, *args, env=None, code=0, log=None):
     """With `log`, output goes through that file as a shell's `> log 2>&1` sends it, and r.stdout is what the file holds."""
-    held = (lock := Path(_out(d, "rev-parse", "--path-format=absolute", "--git-common-dir"), "reauthor.lock")).exists()
+    held = (lock := Path(d, _util.git(d, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False).stdout.strip(), "reauthor.lock")).exists()  # in d itself outside a repository
     with tempfile.TemporaryDirectory(prefix="own tmp ") as private, open(log or os.devnull, "w", encoding="utf-8") as sink:  # the run's own TMPDIR, with a space: it leaves nothing there, however it ends
         r = subprocess.run([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], cwd=d, env={**(env or os.environ), "TMPDIR": private, "PYTHON_COLORS": "0"}, start_new_session=code < 0, text=True, check=False, timeout=300,
                            **({"stdout": sink, "stderr": subprocess.STDOUT} if log else {"capture_output": True}))
@@ -325,8 +325,8 @@ def test_runs_that_rewrite_nothing(tmp):
         status, out, runs = _main_in(d, *args)
         assert (status, runs, _tip(d, "HEAD"), _tip(remote, "feature")) == (code, [], head, _tip(d, "main")) and line in out.splitlines(), (args, out)
     assert (r := _reauthor(d, *_MODES["--reauthor"][0], code=1, log=Path(d, "f.txt"))).stdout.startswith("ERROR: this run's output goes to 'f.txt'") and _tip(d, "HEAD") == head, r.stdout  # a tracked log: every mode's auto-stash would take it
-    for where, args, why in (*[(remote, a, "there is no work tree here (a bare repository, or a directory inside .git); run this in a clone or worktree that has one.") for a in ([*rename, "--all-refs", "--dry-run"], _MODES["--reauthor"][0])], *[(empty, a, "the current branch has no commits, so there is nothing to rewrite.") for a in ([*rename, "--dry-run"], [*rename, "--before", "1"], ["--recent", "1", *NEW])]):
-        assert ((r := _reauthor(where, *args, code=1)).stdout, r.stderr) == (f"ERROR: {why}\n", ""), (args, r.stdout, r.stderr)
+    for where, args, why in (*[(remote, a, "there is no work tree here (a bare repository, or a directory inside .git); run this in a clone or worktree that has one.") for a in ([*rename, "--all-refs", "--dry-run"], _MODES["--reauthor"][0])], *[(empty, a, "the current branch has no commits, so there is nothing to rewrite.") for a in ([*rename, "--dry-run"], [*rename, "--before", "1"], ["--recent", "1", *NEW])], *[(tmp, a, "git cannot open a repository here: not a git repository (or any of the parent directories): .git") for a in (_MODES["--reauthor"][0], ["--recent", "1", *NEW])]):
+        assert ((r := _reauthor(where, *args, code=1, env={**os.environ, "LC_ALL": "C", "GIT_CEILING_DIRECTORIES": os.path.dirname(tmp)})).stdout, r.stderr) == (f"ERROR: {why}\n", ""), (args, r.stdout, r.stderr)
     for plant, pid in ((Path.write_text, "4242"), (lambda lock, _: lock.write_text("", encoding="utf-8"), "unknown"),  # a run still going (or killed before its cleanup), one killed before it wrote its PID,
                        *[(lambda lock, _: (lock.unlink(), lock.symlink_to("gone")), "unknown")] * (os.name != "nt")):  # and one that released it between this run's create and its read (a Windows link needs privileges)
         plant(lock := Path(d, ".git", "reauthor.lock"), pid)
