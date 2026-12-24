@@ -34,8 +34,8 @@ rule but stays in every tally, marked exempt in the summary and the
 `--missing` list.
 
 Exit status: 0 if every non-bot commit in range is co-authored, 1 if any
-is not, 2 on error (no git, not a repo, bad range). The 0/1 split lets this
-gate a pre-push hook or CI step.
+is not, 2 on error (git missing or unable to start, git log timing out, not
+a repo, bad range). The 0/1 split lets this gate a pre-push hook or CI step.
 
 Examples
 --------
@@ -84,6 +84,12 @@ def git_log_records(repo, revrange):
         proc = subprocess.run(cmd, capture_output=True, check=True, timeout=120)
     except FileNotFoundError:
         print("ERROR: git not found on PATH.", file=sys.stderr)
+        sys.exit(2)
+    except OSError as exc:
+        print(f"ERROR: git could not be started: {exc.strerror}", file=sys.stderr)
+        sys.exit(2)
+    except subprocess.TimeoutExpired as exc:
+        print(f"ERROR: git log did not finish within {exc.timeout} seconds.", file=sys.stderr)
         sys.exit(2)
     except subprocess.CalledProcessError as exc:
         detail = (exc.stderr or b"").decode("utf-8", "replace").strip()
