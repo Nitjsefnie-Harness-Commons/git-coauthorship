@@ -39,7 +39,7 @@ def _reauthor(d, *args, env=None, code=0, log=None):
     """With `log`, output goes through that file as a shell's `> log 2>&1` sends it, and r.stdout is what the file holds."""
     held = (lock := Path(_out(d, "rev-parse", "--path-format=absolute", "--git-common-dir"), "reauthor.lock")).exists()
     with tempfile.TemporaryDirectory(prefix="own tmp ") as private, open(log or os.devnull, "w", encoding="utf-8") as sink:  # the run's own TMPDIR, with a space: it leaves nothing there, however it ends
-        r = subprocess.run([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], cwd=d, env={**(env or os.environ), "TMPDIR": private}, start_new_session=code < 0, text=True, check=False, timeout=300,
+        r = subprocess.run([sys.executable, os.path.join(_util.SCRIPTS, "reauthor.py"), *args], cwd=d, env={**(env or os.environ), "TMPDIR": private, "PYTHON_COLORS": "0"}, start_new_session=code < 0, text=True, check=False, timeout=300,
                            **({"stdout": sink, "stderr": subprocess.STDOUT} if log else {"capture_output": True}))
         r.stdout = Path(log).read_text(encoding="utf-8") if log else r.stdout
         assert r.returncode == code, f"reauthor.py exited {r.returncode}: {r.stdout}\n{r.stderr}"
