@@ -780,9 +780,7 @@ def main():
     )
     ap.add_argument("--push", action="store_true")
     args = ap.parse_args()
-    # --recent takes three values, so type=int cannot apply to N alone; convert it
-    # right after parsing, as argparse reports a bad option value: usage line, exit 2.
-    if args.recent:
+    if args.recent:  # N converts here — type=int cannot apply to it alone — so a bad value is argparse's usage error, exit 2
         try:
             args.recent[0] = str(int(args.recent[0]))
         except ValueError:

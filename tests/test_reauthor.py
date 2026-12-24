@@ -454,11 +454,8 @@ def test_recent_refuses_before_touching_anything_and_reaches_the_root(tmp):
 def test_recent_non_numeric_count_is_a_usage_error_not_a_traceback(tmp):
     """argparse owns bad option values: a one-line error, the usage line, exit 2, before anything is touched."""
     _util.repo(d := os.path.join(tmp, "r"), ["zero"], OLD)
-    before = _state(d)
-    r = _reauthor(d, "--recent", "two", *NEW, code=2, env=_util.bare_env())
-    assert "invalid int value: 'two'" in r.stderr, r.stderr
-    assert "usage: " in r.stderr, r.stderr  # argparse's line, not a traceback
-    assert "Traceback" not in r.stderr, r.stderr
+    before, r = _state(d), _reauthor(d, "--recent", "two", *NEW, code=2, env=_util.bare_env())
+    assert "invalid int value: 'two'" in r.stderr and "usage: " in r.stderr and "Traceback" not in r.stderr, r.stderr
     assert _state(d) == before  # refused before any history was read
 
 
