@@ -34,7 +34,8 @@
         0.54
       ],
       "tests/test_reauthor.py": [
-        61.75
+        61.75,
+        84.07
       ]
     },
     "ubuntu-latest-py3.14-serial": {
@@ -46,7 +47,8 @@
       ],
       "tests/test_reauthor.py": [
         55.78,
-        39.49
+        39.49,
+        62.01
       ]
     },
     "ubuntu-latest-py3.15": {
