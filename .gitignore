@@ -25,6 +25,7 @@
 # ─── root ───
 !/.coveragerc
 !/.gitignore
+!/.gitleaks.toml
 !/.pylintrc
 !/CONTRIBUTING.md
 !/LICENSE

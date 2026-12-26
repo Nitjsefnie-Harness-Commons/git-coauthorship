@@ -52,6 +52,16 @@ is `ci(tests)`. A change to the test machinery takes `harness`, never `tests`:
 A change that spans two scopes is usually two commits. Where it is not, name
 the scope the change is about.
 
+## CI differences from sibling repositories
+
+- `audit.yml` passes `require-hashes: 'true'` and `--require-hashes`, because
+  every manifest here is hash-locked.
+- `lint.yml` and `types.yml` keep the job names `pycodestyle`, `pylint` and
+  `pyright`, which are required checks.
+- Their pushes skip changes to only Markdown, `LICENSE` or `.gitignore`, as
+  `tag.yml` does: neither workflow reads those files.
+- `actionlint.yml` installs no PyYAML: no step in it imports `yaml`.
+
 ## Issues
 
 File with the issue form (`.github/ISSUE_TEMPLATE/issue.md`). Its section
