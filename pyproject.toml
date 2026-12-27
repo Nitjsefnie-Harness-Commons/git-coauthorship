@@ -8,7 +8,8 @@ dynamic = ["version"]
 description = "Audit and rewrite Co-Authored-By and author trailers in agent-authored git history"
 readme = "README.md"
 requires-python = ">=3.14"
-license = "MIT"
+license = "LicenseRef-MITNC-1.1"
+license-files = ["LICENSE", "LICENSES/*"]
 authors = [{ name = "Nitjsefnie" }]
 keywords = ["git", "co-authorship", "trailers", "history", "agents"]
 classifiers = [
