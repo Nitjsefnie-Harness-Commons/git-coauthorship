@@ -36,7 +36,8 @@
       "tests/test_reauthor.py": [
         61.75,
         84.07,
-        53.32
+        53.32,
+        77.73
       ]
     },
     "ubuntu-latest-py3.14-serial": {
@@ -80,7 +81,8 @@
         38.27,
         61.76,
         41.13,
-        63.36
+        63.36,
+        43.84
       ]
     },
     "macos-latest-py3.15": {
@@ -92,7 +94,8 @@
       ],
       "tests/test_reauthor.py": [
         147.62,
-        84.66
+        84.66,
+        164.83
       ]
     },
     "macos-latest-py3.15-serial": {
@@ -104,7 +107,8 @@
       ],
       "tests/test_reauthor.py": [
         126.05,
-        71.55
+        71.55,
+        148.77
       ]
     }
   }
