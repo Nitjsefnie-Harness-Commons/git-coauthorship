@@ -61,6 +61,16 @@ the scope the change is about.
 - Their pushes skip changes to only Markdown, `LICENSE` or `.gitignore`, as
   `tag.yml` does: neither workflow reads those files.
 - `actionlint.yml` installs no PyYAML: no step in it imports `yaml`.
+- `codeql.yml` also runs on `pull_request`, skipping in-repository heads:
+  `analyze (python)` is a required check, and a fork's head gets no push run
+  here.
+- `types.yml` runs `pyright` directly: any error fails the job, so there is no
+  count for `type-ratchet` to lower.
+- `release.yml` waits for the tagged commit's gates in a job of its own,
+  `release-gates`, so the wheel builds meanwhile. It takes no `replace` input,
+  because a published release is never changed.
+- The `perf` job stays on `ubuntu-24.04`: its instruction counts are compared
+  with a committed budget, so the runner image moves only with a commit.
 
 ## Issues
 
