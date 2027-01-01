@@ -18,8 +18,8 @@ concurrency:
 jobs:
   release-gates:
     runs-on: ubuntu-latest
-    # The wait's 45 minutes, plus the checkout.
-    timeout-minutes: 50
+    # The wait's 5 hours, plus the checkout.
+    timeout-minutes: 330
 
     permissions:
       contents: read
@@ -35,7 +35,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GIT_COAUTHORSHIP_REPO: ${{ github.repository }}
-        # A ref publish would refuse ends here, not 45 minutes later.
+        # A ref publish would refuse ends here, not after the wait.
         run: |
           case "${GITHUB_REF:-}" in
             refs/tags/*) ;;

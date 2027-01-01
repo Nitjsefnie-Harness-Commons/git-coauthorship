@@ -29,15 +29,16 @@ permissions:
 
 concurrency:
   # NOT cancel-in-progress: a superseded tag run may be midway through creating a tag.
-  # Under the default `queue: single` a newer run cancels a PENDING one (grey, not red) and judges the newer tip itself.
+  # Under the default `queue: single` a newer run would cancel a PENDING one and its version would stay untagged.
   group: tag
   cancel-in-progress: false
+  queue: max
 
 jobs:
   release-readiness:
     runs-on: ubuntu-latest
-    # The wait's 45 minutes, plus the steps before it.
-    timeout-minutes: 60
+    # The wait's 5 hours, plus the steps before it.
+    timeout-minutes: 330
 
     permissions:
       contents: read

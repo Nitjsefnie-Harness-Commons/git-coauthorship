@@ -29,13 +29,29 @@ PAGE = re.compile(r"^(?P<path>[^?]+)\?(?:head_sha=(?P<sha>[0-9a-f]+)&)?per_page=
 
 
 def check(name: str, conclusion: str | None = "success", suite: int = 1,
-          status: str = "completed") -> dict:
-    return {"name": name, "status": status, "conclusion": conclusion,
+          status: str = "completed", check_id: int = 0) -> dict:
+    return {"id": check_id, "name": name, "status": status, "conclusion": conclusion,
             "check_suite": {"id": suite}}
 
 
-def run(suite: int = 1, event: str = "push") -> dict:
-    return {"check_suite_id": suite, "event": event}
+def run(suite: int = 1, event: str = "push", conclusion: str | None = "failure", attempt: int = 1) -> dict:
+    return {"id": 100 + suite, "check_suite_id": suite, "event": event, "conclusion": conclusion,
+            "run_attempt": attempt}
+
+
+def job(check_id: int, name: str, conclusion: str, created: str, started: str, completed: str,
+        runner: int = 0) -> dict:
+    return {"id": check_id, "name": name, "status": "completed", "conclusion": conclusion,
+            "created_at": created, "started_at": started, "completed_at": completed,
+            "runner_id": runner, "runner_name": "hosted" * bool(runner), "steps": [{}] * runner}
+
+
+# As GitHub records them: no runner took IDLE, and VERDICT, which needs it, turned red. LATE got
+# its runner after IDLE ended; CARRIED failed before, in a re-run's new record.
+IDLE = job(1, "cell", "cancelled", "17:29:43", "17:29:43", "17:48:20")
+VERDICT = job(2, "suite", "failure", "17:48:29", "17:48:31", "17:48:35", 5)
+LATE = job(3, "lint", "failure", "17:29:43", "17:48:31", "17:49:00", 5)
+CARRIED = job(3, "lint", "failure", "17:50:00", "17:30:00", "17:31:00", 5)
 
 
 GREEN = [check("lint"), check("suite")]
@@ -44,7 +60,7 @@ GREEN = [check("lint"), check("suite")]
 Api = Callable[[str], dict]
 
 
-def api(*polls: tuple[list[dict], list[dict]]) -> Api:
+def api(*polls: tuple[list[dict], list[dict]], jobs: dict[int, list[dict]] | None = None) -> Api:
     """One poll per check-runs read, the last repeating; any other request fails the test."""
     index = [-1]
 
@@ -59,6 +75,8 @@ def api(*polls: tuple[list[dict], list[dict]]) -> Api:
             key, items = "check_runs", polls[index[0]][0]
         elif match["path"] == f"repos/{REPO}/actions/runs" and match["sha"] == SHA:
             key, items = "workflow_runs", polls[index[0]][1]
+        elif found := re.fullmatch(rf"repos/{REPO}/actions/runs/10[0-9]/attempts/([0-9])/jobs", match["path"]):
+            key, items = "jobs", (jobs or {}).get(int(found[1]), [])
         else:
             raise AssertionError(f"unmodeled request {path!r}")
         return {key: items[(page - 1) * 100:page * 100]}
@@ -108,12 +126,40 @@ class Wait(WaitCase):
     def test_a_pending_check_is_waited_for(self) -> None:
         pending = [check("lint"), check("suite", None, status="in_progress")]
         clock = self.assert_passes(api((pending, [run()]), (GREEN, [run()])))
-        self.assertEqual(clock.sleeps, [20])
+        self.assertEqual(clock.sleeps, [60])
 
     def test_a_pending_check_that_then_fails_is_refused(self) -> None:
         pending = GREEN + [check("other", None, status="queued")]
         self.assert_refuses(api((pending, [run()]), (GREEN + [check("other", "failure")], [run()])),
                             "other")
+
+    def test_a_failed_check_is_refused_while_others_are_pending(self) -> None:
+        checks = [check("lint", "failure"), check("suite", None, status="queued")]
+        self.assertEqual(self.assert_refuses(api((checks, [run()])), "lint").sleeps, [])
+
+    def test_a_job_no_runner_took_and_its_verdict_wait_for_their_re_run(self) -> None:
+        for jobs in ([IDLE], [IDLE, VERDICT]):
+            with self.subTest(jobs=[each["name"] for each in jobs]):
+                red = [check(each["name"], each["conclusion"], check_id=each["id"]) for each in jobs]
+                again = [check("lint"), check("cell", None, status="queued")]
+                fetch = api(([check("lint")] + red, [run()]), (again, [run(conclusion=None, attempt=2)]),
+                            (GREEN, [run()]), jobs={1: jobs})
+                self.assertEqual(self.assert_passes(fetch).sleeps, [60, 60])
+
+    def test_a_job_no_runner_took_excuses_no_real_failure(self) -> None:
+        taken = {**IDLE, "runner_id": 9}
+        for ended, jobs in (("cancelled", [IDLE]), ("failure", [taken]), ("failure", [VERDICT]),
+                            ("failure", [IDLE, LATE]), ("failure", [IDLE, CARRIED]),
+                            ("failure", [IDLE, VERDICT, LATE])):
+            with self.subTest(ended=ended, jobs=jobs):
+                red = [check(each["name"], each["conclusion"], check_id=each["id"]) for each in jobs]
+                fetch = api((GREEN + red, [run(conclusion=ended)]), jobs={1: jobs})
+                self.assertEqual(self.assert_refuses(fetch, "Refusing").sleeps, [])
+
+    def test_the_deadline_names_the_command_that_runs_an_unserved_job_again(self) -> None:
+        red = [check("cell", "cancelled", check_id=1)]
+        self.assert_refuses(api((GREEN + red, [run()]), jobs={1: [IDLE]}),
+                            f"gh run rerun 101 --failed --repo {REPO}", deadline_seconds=60)
 
     def test_its_own_jobs_are_excluded_by_exact_name(self) -> None:
         own = [check(name, "failure") for name in OWN] + [check("release-readiness", None, status="in_progress")]
@@ -127,22 +173,22 @@ class Wait(WaitCase):
                                     exclude=OWN + ("release-build",))
 
     def test_a_required_gate_never_reported_is_refused_at_the_deadline(self) -> None:
-        clock = self.assert_refuses(api(([check("lint")], [run()])), "suite", deadline_seconds=60)
-        self.assertEqual(clock.sleeps, [20, 20, 20])
+        clock = self.assert_refuses(api(([check("lint")], [run()])), "suite", deadline_seconds=180)
+        self.assertEqual(clock.sleeps, [60, 60, 60])
 
     def test_a_required_gate_reported_just_before_the_deadline_passes(self) -> None:
         late = api(([check("lint")], [run()]), ([check("lint")], [run()]), ([check("lint")], [run()]),
                    (GREEN, [run()]))
-        clock = self.assert_passes(late, deadline_seconds=60)
-        self.assertEqual(clock.sleeps, [20, 20, 20])
+        clock = self.assert_passes(late, deadline_seconds=180)
+        self.assertEqual(clock.sleeps, [60, 60, 60])
 
     def test_a_check_still_pending_at_the_deadline_is_refused(self) -> None:
         pending = GREEN + [check("other", None, status="in_progress")]
         self.assert_refuses(api((pending, [run()])), "other", deadline_seconds=40)
 
-    def test_the_deadline_defaults_to_45_minutes(self) -> None:
+    def test_the_deadline_defaults_to_5_hours(self) -> None:
         clock = self.assert_refuses(api(([check("lint")], [run()])), "suite")
-        self.assertEqual(clock.now - 1000.0, 45 * 60)
+        self.assertEqual(clock.now - 1000.0, 5 * 3600)
 
     def test_a_commit_with_none_of_the_required_gates_is_refused(self) -> None:
         for checks in ([], [check("other"), check("tag")]):
