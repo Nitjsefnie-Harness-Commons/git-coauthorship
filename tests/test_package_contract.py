@@ -11,7 +11,7 @@ import _util
 
 ROOT = Path(_util.SCRIPTS).parent
 PACKAGE = "git_coauthorship"
-VERSIONS = {"reauthor": "1.2.0", "author_stats": "1.1.0"}
+VERSIONS = {"reauthor": "1.2.1", "author_stats": "1.1.1"}
 MODULES = tuple(VERSIONS)
 with open(ROOT / "pyproject.toml", "rb") as _fh:
     PYPROJECT = tomllib.load(_fh)

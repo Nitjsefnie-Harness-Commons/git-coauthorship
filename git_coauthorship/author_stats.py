@@ -59,7 +59,7 @@ else:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _trailers import COAUTHOR, GIT
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 
 # NUL separates fields: git refuses to commit text containing NUL, unlike 0x1f / 0x1e, which a commit message can quote.
 _SEP = b"\x00"
