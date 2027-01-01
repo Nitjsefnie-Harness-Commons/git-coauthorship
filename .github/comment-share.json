@@ -24,12 +24,12 @@
     831
   ],
   ".github/workflows/release.yml": [
-    627,
-    3773
+    622,
+    3769
   ],
   ".github/workflows/tag.yml": [
-    1844,
-    6702
+    1836,
+    6704
   ],
   ".github/workflows/tests.yml": [
     1276,
